@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+build/
+dist/
+*.egg-info/
+.venv/
+venv/
+.DS_Store
+proof.json
+
+# unrelated local agent tooling, not part of this project
+.github/modernize/

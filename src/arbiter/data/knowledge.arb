@@ -1,0 +1,69 @@
+# Arbiter 2.0 sample knowledge program.
+# Three statement kinds: concept (ontology), authority (precedence), claim.
+
+# --- ontology -------------------------------------------------------------
+# 'personal_information' is deliberately an alias of BOTH customer and employee
+# data, so a query on that term is ambiguous and must abstain rather than guess.
+concept customer_data aka consumer_records, personal_information ;
+concept employee_data aka personnel_records, personal_information ;
+
+# --- authority precedence (context-dependent) -----------------------------
+authority eu_compliance overrides global_ops when jurisdiction = EU ;
+authority launch_policy overrides eng_chat ;
+
+# --- customer_data retention: compatible maxima ---------------------------
+# A global 90-day cap and an EU 30-day cap are NOT a contradiction: any value
+# <= 30 satisfies both. In EU context the binding answer is <= 30 days.
+claim P1: retention_window of customer_data <= 90 days
+    authority global_ops
+    valid from 2024-01-01
+    evidence "Global ops: customer data retained at most 90 days." ;
+
+claim P2: retention_window of customer_data <= 30 days
+    authority eu_compliance
+    valid from 2024-01-01
+    when jurisdiction = EU
+    evidence "EU compliance: customer data retained at most 30 days in the EU." ;
+
+# --- audit_log: genuine contradiction under one authority -----------------
+# >= 60 and <= 30 cannot both hold. Same authority, so no tiering can save it.
+claim A1: retention_window of audit_log >= 60 days
+    authority legal_contract valid from 2024-01-01
+    evidence "Contract: audit logs retained at least 60 days." ;
+claim A2: retention_window of audit_log <= 30 days
+    authority legal_contract valid from 2024-01-01
+    evidence "Contract addendum: audit logs retained at most 30 days." ;
+
+# --- telemetry: conflict resolvable by context-dependent authority --------
+# Incompatible (>= 60 vs <= 30). In EU, eu_compliance overrides global_ops, so
+# it resolves to <= 30. Outside EU the override is inactive -> authorities are
+# incomparable -> unresolved (escalate), NOT silently resolved.
+claim T1: retention_window of telemetry >= 60 days
+    authority global_ops valid from 2024-01-01
+    evidence "Global ops: telemetry retained at least 60 days." ;
+claim T2: retention_window of telemetry <= 30 days
+    authority eu_compliance valid from 2024-01-01
+    evidence "EU compliance: telemetry retained at most 30 days." ;
+
+# --- falcon rollout: categorical conflict resolved by authority -----------
+claim L1: rollout_status of falcon = live
+    authority launch_policy valid from 2024-07-01
+    evidence "Launch policy: Falcon is generally available." ;
+claim L2: rollout_status of falcon = beta
+    authority eng_chat valid from 2024-07-02
+    evidence "eng chat: Falcon still in beta?" ;
+
+# --- billing_record: valid-time change ------------------------------------
+claim B1: retention_window of billing_record <= 90 days
+    authority global_ops
+    valid from 2024-01-01 to 2025-01-01
+    evidence "2024 billing retention cap 90 days." ;
+claim B2: retention_window of billing_record <= 120 days
+    authority global_ops
+    valid from 2025-01-01
+    evidence "2025 billing retention cap 120 days." ;
+
+# --- employee_data: makes employee_data a real concept --------------------
+claim E1: retention_window of employee_data <= 365 days
+    authority hr_policy valid from 2024-01-01
+    evidence "HR: employee records retained at most one year." ;

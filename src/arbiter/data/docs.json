@@ -1,0 +1,246 @@
+{
+  "docs": [
+    {
+      "doc_id": "D001",
+      "title": "API Rate Limiting Policy",
+      "source_type": "policy",
+      "effective_date": "2022-03-01",
+      "version": 1,
+      "body": "The public API rate limit is 100 requests per second for all tenants. Bursts above the limit are rejected with HTTP 429."
+    },
+    {
+      "doc_id": "D005",
+      "title": "API Rate Limiting Policy (revised)",
+      "source_type": "policy",
+      "effective_date": "2023-08-14",
+      "version": 2,
+      "supersedes": "D001",
+      "body": "Following capacity upgrades the API rate limit is 150 requests per second per tenant. This revision replaces the previous global limit."
+    },
+    {
+      "doc_id": "D010",
+      "title": "API Rate Limiting Policy (2024)",
+      "source_type": "policy",
+      "effective_date": "2024-06-20",
+      "version": 3,
+      "supersedes": "D005",
+      "body": "The API rate limit is 200 requests per second per tenant across all regions. Enterprise tenants may request a higher ceiling through support."
+    },
+    {
+      "doc_id": "D015",
+      "title": "eng-platform channel export",
+      "source_type": "slack_export",
+      "effective_date": "2024-07-05",
+      "version": 1,
+      "body": "quick q on the api rate limit, someone said it is 120 rps now per tenant? that does not match what i remember, can someone confirm the throttle number"
+    },
+    {
+      "doc_id": "D100",
+      "title": "PII Retention Policy",
+      "source_type": "policy",
+      "effective_date": "2024-02-10",
+      "version": 1,
+      "body": "The PII retention window is 30 days after account closure. After the retention window the records are purged from primary stores and backups."
+    },
+    {
+      "doc_id": "D101",
+      "title": "Customer Data Lifecycle",
+      "source_type": "policy",
+      "effective_date": "2024-05-01",
+      "version": 1,
+      "body": "Customer personal data is retained for 90 days following closure to support dispute resolution, and is deleted thereafter."
+    },
+    {
+      "doc_id": "D130",
+      "title": "Updated Data Standard (upcoming)",
+      "source_type": "policy",
+      "effective_date": "2024-09-01",
+      "version": 1,
+      "body": "Effective September 2024 the personal data retention window will be extended to 180 days after closure to align with the new regulatory baseline."
+    },
+    {
+      "doc_id": "D110",
+      "title": "Refund Approval Policy",
+      "source_type": "policy",
+      "effective_date": "2024-01-20",
+      "version": 1,
+      "body": "Manual approval is required for any refund above $10,000. Refunds below this threshold are auto-approved by the payments service."
+    },
+    {
+      "doc_id": "D120",
+      "title": "Falcon Launch Policy",
+      "source_type": "policy",
+      "effective_date": "2024-07-01",
+      "version": 1,
+      "body": "Feature Falcon is now generally available to all customers following a successful staged rollout across regions."
+    },
+    {
+      "doc_id": "D121",
+      "title": "eng-falcon channel export",
+      "source_type": "slack_export",
+      "effective_date": "2024-07-02",
+      "version": 1,
+      "body": "is Falcon still in beta for this rollout? the dashboard still shows limited access for some orgs, thought it was canary last week"
+    },
+    {
+      "doc_id": "F201",
+      "title": "Blue-Green Deploy Runbook",
+      "source_type": "runbook",
+      "effective_date": "2024-03-11",
+      "version": 1,
+      "body": "To deploy, shift traffic from the blue pool to the green pool in ten percent increments while watching error rates and latency."
+    },
+    {
+      "doc_id": "F202",
+      "title": "Release Revert Runbook",
+      "source_type": "runbook",
+      "effective_date": "2024-03-12",
+      "version": 1,
+      "body": "To revert a release, re-point the service alias at the prior image tag and drain in-flight requests before scaling down the new version."
+    },
+    {
+      "doc_id": "F203",
+      "title": "Postmortem: Connection Pool Exhaustion",
+      "source_type": "postmortem",
+      "effective_date": "2024-02-18",
+      "version": 1,
+      "body": "A spike in slow queries exhausted the database connection pool, causing cascading timeouts across the checkout path."
+    },
+    {
+      "doc_id": "F204",
+      "title": "On-call Handoff Notes",
+      "source_type": "slack_export",
+      "effective_date": "2024-04-01",
+      "version": 1,
+      "body": "handoff: queue depth looked fine overnight, one flaky integration test on the billing repo, nothing paging"
+    },
+    {
+      "doc_id": "F205",
+      "title": "Data Classification Standard",
+      "source_type": "standard",
+      "effective_date": "2023-11-05",
+      "version": 1,
+      "body": "Data is classified as public, internal, confidential, or restricted. Restricted data requires encryption at rest and in transit."
+    },
+    {
+      "doc_id": "F206",
+      "title": "Incident Severity Definitions",
+      "source_type": "standard",
+      "effective_date": "2023-09-22",
+      "version": 1,
+      "body": "Sev1 is a full customer-facing outage. Sev2 is major degradation with a workaround. Sev3 is minor and non-urgent."
+    },
+    {
+      "doc_id": "F207",
+      "title": "Escalation Runbook",
+      "source_type": "runbook",
+      "effective_date": "2024-01-15",
+      "version": 1,
+      "body": "Page the primary on-call first. If unacknowledged after ten minutes, the pager escalates to the secondary and then the manager."
+    },
+    {
+      "doc_id": "F208",
+      "title": "Postmortem: Cache Stampede",
+      "source_type": "postmortem",
+      "effective_date": "2024-05-20",
+      "version": 1,
+      "body": "An expired hot key triggered a thundering herd against the origin. We added request coalescing and jittered expiries."
+    },
+    {
+      "doc_id": "F209",
+      "title": "Holiday Deploy Freeze",
+      "source_type": "slack_export",
+      "effective_date": "2023-12-10",
+      "version": 1,
+      "body": "reminder: code freeze over the holidays, only sev1 fixes ship, everything else waits for the new year"
+    },
+    {
+      "doc_id": "F210",
+      "title": "Structured Logging Standard",
+      "source_type": "standard",
+      "effective_date": "2023-10-30",
+      "version": 1,
+      "body": "Emit logs as JSON with a trace id, span id, and service name. Never log secrets or full card numbers."
+    },
+    {
+      "doc_id": "F211",
+      "title": "Secrets Management Standard",
+      "source_type": "standard",
+      "effective_date": "2024-02-02",
+      "version": 1,
+      "body": "Application secrets are stored in the vault and injected at boot. Long-lived static credentials in config are prohibited."
+    },
+    {
+      "doc_id": "F212",
+      "title": "Database Failover Runbook",
+      "source_type": "runbook",
+      "effective_date": "2024-03-28",
+      "version": 1,
+      "body": "Promote the hot standby replica, update the connection string in the service registry, and verify replication lag is zero."
+    },
+    {
+      "doc_id": "F213",
+      "title": "Postmortem: Certificate Expiry",
+      "source_type": "postmortem",
+      "effective_date": "2024-06-05",
+      "version": 1,
+      "body": "A TLS certificate expired because the rotation job silently failed. We added expiry alerting well ahead of the deadline."
+    },
+    {
+      "doc_id": "F214",
+      "title": "random channel export",
+      "source_type": "slack_export",
+      "effective_date": "2024-04-18",
+      "version": 1,
+      "body": "anyone tried the new taco place near the office, debating lunch options for the offsite on friday"
+    },
+    {
+      "doc_id": "F215",
+      "title": "Feature Flag Standard",
+      "source_type": "standard",
+      "effective_date": "2024-03-03",
+      "version": 1,
+      "body": "Flags default to off. Guard every risky change behind a flag and clean up stale flags within two sprints of full ramp."
+    },
+    {
+      "doc_id": "F216",
+      "title": "Change Management Policy",
+      "source_type": "policy",
+      "effective_date": "2023-07-14",
+      "version": 1,
+      "body": "Significant changes require a written plan, a named owner, and a reviewed rollback path before they are scheduled."
+    },
+    {
+      "doc_id": "F217",
+      "title": "Query Performance Runbook",
+      "source_type": "runbook",
+      "effective_date": "2024-06-28",
+      "version": 1,
+      "body": "Check the slow query log, confirm the plan uses the expected index, and add a covering index if the scan is wide."
+    },
+    {
+      "doc_id": "F218",
+      "title": "Postmortem: Webhook Backlog",
+      "source_type": "postmortem",
+      "effective_date": "2024-07-15",
+      "version": 1,
+      "body": "A downstream outage backed up the webhook queue. Consumers lacked backpressure, so memory grew until the pods were killed."
+    },
+    {
+      "doc_id": "F219",
+      "title": "Petty Cash Runbook",
+      "source_type": "runbook",
+      "effective_date": "2024-02-25",
+      "version": 1,
+      "body": "Petty cash reconciliation covers amounts under $5,000 and is handled on the normal finance calendar every month."
+    },
+    {
+      "doc_id": "F220",
+      "title": "Access Review Policy",
+      "source_type": "policy",
+      "effective_date": "2024-01-08",
+      "version": 1,
+      "body": "Access grants are reviewed quarterly. A manager must approve continued access or the grant is revoked at the review date."
+    }
+  ]
+}
