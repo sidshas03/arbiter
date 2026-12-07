@@ -1,10 +1,9 @@
 from datetime import date
 
-import pytest
-
-from arbiter import normalize
 from arbiter.claims import attributes_for_query, extract
 from arbiter.models import Doc
+
+from arbiter import normalize
 
 
 def _doc(body, doc_id="X", source="policy", eff="2024-01-01", version=1, supersedes=()):

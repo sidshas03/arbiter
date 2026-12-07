@@ -15,9 +15,11 @@ from pathlib import Path
 from .authority import AuthorityGraph
 from .decide import Decision, Outcome, decide
 from .dsl import Program, parse
+from .grs_import import load_grs_csv
 from .ir import Quantity
 from .ontology import Ontology
-from .proof import Proof, build as build_proof
+from .proof import Proof
+from .proof import build as build_proof
 from .store import KnowledgeBase
 
 
@@ -30,6 +32,8 @@ def build_kb(program: Program) -> KnowledgeBase:
         auth.add_authority(higher)
         auth.add_authority(lower)
         auth.add_override(higher, lower, scope)
+    for c in program.claims:
+        auth.add_authority(c.authority)
     auth.validate_acyclic()
     kb = KnowledgeBase(auth, onto)
     kb.add_all(program.claims)
@@ -37,7 +41,12 @@ def build_kb(program: Program) -> KnowledgeBase:
 
 
 def load(path: str | Path) -> KnowledgeBase:
-    return build_kb(parse(Path(path).read_text()))
+    path = Path(path)
+    # NARA machine-implementable GRS CSV is a real public dataset; .arb is the
+    # hand-authored DSL used for unit fixtures.
+    if path.suffix.lower() == ".csv":
+        return build_kb(load_grs_csv(path))
+    return build_kb(parse(path.read_text()))
 
 
 @dataclass

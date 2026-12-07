@@ -1,8 +1,7 @@
 """The heart of the system: compatible vs. genuinely contradictory, via Z3."""
-from datetime import date
 
 from arbiter.core.constraints import check
-from arbiter.core.ir import BiTemporal, Categorical, Claim, Op, Quantity
+from arbiter.core.ir import Categorical, Claim, Op, Quantity
 
 
 def _num(cid, op, mag, unit="days", auth="a"):

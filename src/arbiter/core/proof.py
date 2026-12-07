@@ -46,7 +46,7 @@ class Proof:
         return d
 
     @classmethod
-    def from_dict(cls, raw: dict) -> "Proof":
+    def from_dict(cls, raw: dict) -> Proof:
         fmt = raw.get("_format")
         if fmt != FORMAT_VERSION:
             raise ValueError(f"unsupported proof format {fmt!r}; expected {FORMAT_VERSION}")

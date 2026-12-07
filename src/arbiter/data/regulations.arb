@@ -1,0 +1,90 @@
+# Data-retention requirements from real regulations, encoded as Arbiter claims.
+#
+# Every claim cites its source. Numbers are the regulation's own; where a rule
+# is written in months/years we pin the day count and quote the original text
+# as evidence (month=30/year=365 normalization is deliberate and documented in
+# core/units.py -- retention rules are written in round units).
+#
+# The interesting part is that these requirements genuinely conflict:
+#   - PCI DSS 4.0 requires keeping payment audit logs >= 12 months, while a
+#     GDPR-driven DPO policy requires erasing EU personal data within 90 days.
+#     Both apply to the same logs. This is the well-known GDPR-erasure vs
+#     PCI-retention tension; unresolved, Arbiter escalates it.
+#   - GDPR Art. 17(3)(b) exempts erasure when processing is required by law.
+#     That exemption is encoded as a scoped authority override: once counsel
+#     establishes basis = legal_obligation, PCI's floor defeats the DPO cap.
+
+# --- ontology ----------------------------------------------------------------
+
+concept payment_audit_logs aka cardholder_logs, payment_logs ;
+concept customer_pii aka personal_data, customer_records ;
+
+# "compliance records" is genuinely ambiguous in most orgs: HIPAA documentation
+# and SOX audit workpapers are different record classes with different clocks.
+# Asking about "compliance_records" must come back AMBIGUOUS, not a guess.
+concept hipaa_compliance_docs aka compliance_records, hipaa_documentation ;
+concept audit_workpapers aka compliance_records, workpapers ;
+
+# --- authority ---------------------------------------------------------------
+
+# GDPR Art. 17(3)(b): the right to erasure does not apply to processing needed
+# "for compliance with a legal obligation". Counsel must establish that basis;
+# once established, the statutory retention floor outranks the DPO erasure cap.
+authority pci_dss overrides acme_dpo when basis = legal_obligation ;
+
+# --- statutory / contractual retention floors --------------------------------
+
+claim PCI_10_5_1: retention_window of payment_audit_logs >= 365 days
+    authority pci_dss
+    when processes_card_data = yes
+    valid from 2024-04-01
+    source "PCI DSS v4.0, Requirement 10.5.1"
+    evidence "Retain audit log history for at least 12 months, with at least the most recent three months immediately available for analysis." ;
+
+claim HIPAA_164_316: retention_window of hipaa_compliance_docs >= 6 years
+    authority hhs_hipaa
+    when handles_phi = yes
+    source "HIPAA Security Rule, 45 CFR 164.316(b)(2)(i)"
+    evidence "Retain the documentation required by paragraph (b)(1) of this section for 6 years from the date of its creation or the date when it last was in effect, whichever is later." ;
+
+claim SOX_2_06: retention_window of audit_workpapers >= 7 years
+    authority sec_sox
+    when public_company = yes
+    source "Sarbanes-Oxley, SEC Rule 2-06 (17 CFR 210.2-06)"
+    evidence "Records described in paragraph (a) shall be retained for seven years after the auditor concludes an audit or review of an issuer's financial statements." ;
+
+claim SEC_17A4: retention_window of trading_communications >= 3 years
+    authority sec_17a4
+    when sec_regulated = yes
+    source "SEC Rule 17a-4(b)(4) (17 CFR 240.17a-4)"
+    evidence "Every member, broker and dealer shall preserve for a period of not less than three years ... originals of all communications received and copies of all communications sent relating to its business as such." ;
+
+# --- GDPR-driven minimization (company policy operationalizing Art. 5) -------
+# GDPR itself sets no day count; the number is the DPO's documented
+# operationalization of storage limitation, which is how this works in practice.
+
+claim DPO_PII_90: retention_window of customer_pii <= 90 days
+    authority acme_dpo
+    when jurisdiction = EU
+    source "Acme DPO Standard DP-7 (GDPR Art. 5(1)(e) storage limitation)"
+    evidence "Personal data of EU data subjects is erased no later than 90 days after account closure." ;
+
+claim DPO_LOGS_90: retention_window of payment_audit_logs <= 90 days
+    authority acme_dpo
+    when jurisdiction = EU
+    source "Acme DPO Standard DP-7 (GDPR Art. 17 right to erasure)"
+    evidence "Log data containing EU personal data falls under the 90-day erasure window unless a legal retention basis is documented." ;
+
+# --- internal cost policy, with a real policy change over valid time ---------
+
+claim DS12_2023: retention_window of service_telemetry <= 180 days
+    authority platform_eng
+    valid from 2023-01-01 to 2025-01-01
+    source "Acme Data Platform Standard DS-12 (2023 rev.)"
+    evidence "Service telemetry is expired after 180 days." ;
+
+claim DS12_2025: retention_window of service_telemetry <= 90 days
+    authority platform_eng
+    valid from 2025-01-01
+    source "Acme Data Platform Standard DS-12 (2025 cost revision)"
+    evidence "Service telemetry is expired after 90 days (storage cost reduction, Q1 2025)." ;

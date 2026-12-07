@@ -20,13 +20,16 @@ from importlib.resources import files
 from pathlib import Path
 
 from . import counterfactual as cf
-from .decide import Decision, Outcome
+from .decide import Decision
 from .dsl import parse
 from .engine import Engine, load
 from .ir import Quantity
-from .proof import Proof, build as build_proof, verify as verify_proof
+from .proof import Proof
+from .proof import build as build_proof
+from .proof import verify as verify_proof
 
-_DEFAULT_KB = Path(str(files("arbiter").joinpath("data/knowledge.arb")))
+# Default to NARA's published GRS CSV (real public dataset), not a hand-written KB.
+_DEFAULT_KB = Path(str(files("arbiter").joinpath("data/nara_grs.csv")))
 
 
 def _ctx(pairs: list[str] | None) -> dict[str, str]:
@@ -86,17 +89,27 @@ def _cmd_ask(args) -> int:
 
 
 def _cmd_compile(args) -> int:
-    prog = parse(Path(args.kb).read_text())
+    path = Path(args.kb)
+    if path.suffix.lower() == ".csv":
+        from .grs_import import load_grs_csv
+        prog = load_grs_csv(path)
+        print(f"dataset: NARA GRS CSV ({path.name})")
+    else:
+        prog = parse(path.read_text())
     print(f"concepts ({len(prog.concepts)}):")
-    for canonical, aliases in prog.concepts:
+    for canonical, aliases in prog.concepts[:12]:
         print(f"  {canonical}  aka {', '.join(aliases) or '-'}")
+    if len(prog.concepts) > 12:
+        print(f"  … {len(prog.concepts) - 12} more")
     print(f"authority overrides ({len(prog.overrides)}):")
-    for h, l, scope in prog.overrides:
-        print(f"  {h} overrides {l}" + (f" when {scope}" if scope else ""))
+    for h, low, scope in prog.overrides:
+        print(f"  {h} overrides {low}" + (f" when {scope}" if scope else ""))
     print(f"claims ({len(prog.claims)}):")
-    for c in prog.claims:
+    for c in prog.claims[:20]:
         cond = f"  when {'; '.join(str(x) for x in c.conditions)}" if c.conditions else ""
-        print(f"  {c}  [auth {c.authority}, valid {c.temporal.valid_from}..{c.temporal.valid_to}]{cond}")
+        print(f"  {c}  [auth {c.authority}]{cond}  src={c.source}")
+    if len(prog.claims) > 20:
+        print(f"  … {len(prog.claims) - 20} more")
     return 0
 
 
@@ -172,6 +185,7 @@ def _cmd_simulate(args) -> int:
 def _cmd_serve(args) -> int:
     try:
         import uvicorn
+
         from ..web.app import create_app
     except ImportError:
         print("the web demo needs the optional extra:  pip install '.[web]'")

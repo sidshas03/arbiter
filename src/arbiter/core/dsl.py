@@ -24,7 +24,7 @@ from datetime import date
 
 from lark import Lark, Transformer, v_args
 
-from .ir import BiTemporal, Categorical, Claim, Condition, DATE_MAX, DATE_MIN, Op, Quantity
+from .ir import DATE_MAX, DATE_MIN, BiTemporal, Categorical, Claim, Condition, Op, Quantity
 
 _GRAMMAR = r"""
 start: statement+

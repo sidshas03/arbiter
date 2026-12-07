@@ -1,25 +1,29 @@
-# Two commands to see everything: `make test` and `make demo`.
-#
-# PYTHON points at the interpreter that has the deps installed. The default
-# assumes the shared venv one level up (../projects/.venv); override it if your
-# environment differs, e.g.  make test PYTHON=python3
-PYTHON ?= ../projects/.venv/bin/python
-ARBITER ?= ../projects/.venv/bin/arbiter
+VENV   := .venv
+PY     := $(VENV)/bin/python
+PIP    := $(VENV)/bin/pip
+PYTEST := $(VENV)/bin/pytest
 
-.PHONY: install test demo compile clean
+.PHONY: setup test lint typecheck serve clean
 
-install:
-	$(PYTHON) -m pip install .
+setup: $(VENV)/bin/activate
 
-test:
-	$(PYTHON) -m pytest -q
+$(VENV)/bin/activate: pyproject.toml
+	python3 -m venv $(VENV)
+	$(PIP) install -e '.[dev,web]'
+	@touch $@
 
-demo:
-	ARBITER="$(ARBITER)" ./scripts/demo.sh
+test: setup
+	$(PYTEST) -q
 
-compile:
-	$(ARBITER) --kb src/arbiter/data/knowledge.arb compile
+lint: setup
+	$(PY) -m ruff check src/ tests/
+
+typecheck: setup
+	$(PY) -m mypy src/arbiter/core/
+
+serve: setup
+	$(PY) -m arbiter.core.cli serve
 
 clean:
 	find . -type d -name __pycache__ -prune -exec rm -rf {} +
-	rm -rf .pytest_cache build *.egg-info src/*.egg-info
+	rm -rf .pytest_cache build dist *.egg-info src/*.egg-info

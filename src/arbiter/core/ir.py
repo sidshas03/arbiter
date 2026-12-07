@@ -12,7 +12,6 @@ import hashlib
 from dataclasses import dataclass, field
 from datetime import date
 from enum import Enum
-from typing import Optional
 
 from . import units
 
@@ -37,7 +36,7 @@ class Quantity:
     base: float          # magnitude in canonical base units
 
     @staticmethod
-    def of(magnitude: float, unit: str) -> "Quantity":
+    def of(magnitude: float, unit: str) -> Quantity:
         base, dim = units.normalize(magnitude, unit)
         return Quantity(magnitude, unit, dim, base)
 

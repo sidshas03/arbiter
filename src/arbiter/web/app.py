@@ -12,6 +12,7 @@ Design notes:
 """
 from __future__ import annotations
 
+import logging
 from datetime import date
 from importlib.resources import files
 from pathlib import Path
@@ -25,10 +26,14 @@ from ..core import counterfactual as cf
 from ..core.decide import Decision
 from ..core.dsl import DSLError, parse
 from ..core.engine import Engine, load
-from ..core.proof import Proof, build as build_proof, verify as verify_proof
+from ..core.proof import Proof
+from ..core.proof import build as build_proof
+from ..core.proof import verify as verify_proof
 from ..core.store import KnowledgeBase
 
-_DEFAULT_KB = Path(str(files("arbiter").joinpath("data/knowledge.arb")))
+log = logging.getLogger(__name__)
+
+_DEFAULT_KB = Path(str(files("arbiter").joinpath("data/nara_grs.csv")))
 
 
 def _static_dir() -> Path:
@@ -159,6 +164,11 @@ def _with_edits(kb: KnowledgeBase, models: list[EditModel]) -> KnowledgeBase:
 def create_app(kb_path: str | Path = _DEFAULT_KB) -> FastAPI:
     base = Engine(load(kb_path))
     app = FastAPI(title="Arbiter", docs_url="/api/docs", openapi_url="/api/openapi.json")
+    log.info("loaded %d claims from %s", len(base.kb.claims), kb_path)
+
+    @app.get("/api/health")
+    def health() -> dict:
+        return {"status": "ok", "claims": len(base.kb.claims)}
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> str:
@@ -172,14 +182,28 @@ def create_app(kb_path: str | Path = _DEFAULT_KB) -> FastAPI:
             {"canonical": c.canonical, "aliases": sorted(a for a in c.aliases if a != c.canonical)}
             for c in kb.ontology.concepts.values()
         ]
+        # Curated clicks into *real* NARA GRS rows (IDs/years from the CSV).
+        scenarios = [
+            {"t": "IT security incidents (GRS 3.2.020)", "e": "grs_3_2_020", "a": "retention_window"},
+            {"t": "system access logs (GRS 3.2.031)", "e": "grs_3_2_031", "a": "retention_window"},
+            {"t": "financial transactions (GRS 1.1.010)", "e": "grs_1_1_010", "a": "retention_window"},
+            {"t": "employee medical files (GRS 2.7.062)", "e": "grs_2_7_062", "a": "retention_window"},
+            {"t": "visitor logs — high security (GRS 5.6.110)", "e": "grs_5_6_110", "a": "retention_window"},
+            {"t": "visitor logs — other areas (GRS 5.6.111)", "e": "grs_5_6_111", "a": "retention_window"},
+            {"t": "email non-capstone 7y (GRS 6.1.011)", "e": "grs_6_1_011", "a": "retention_window"},
+            {"t": "email non-capstone 3y (GRS 6.1.012)", "e": "grs_6_1_012", "a": "retention_window"},
+        ]
         return {
+            "dataset": "NARA General Records Schedules (machine-implementable CSV, Transmittal 37)",
+            "dataset_url": "https://www.archives.gov/records-mgmt/grs/machine-implementable-grs",
             "claims": claims,
-            "entities": sorted({c["entity"] for c in claims}),
-            "attributes": sorted({c["attribute"] for c in claims}),
+            "entities": sorted({c["entity"] for c in claims if c}),
+            "attributes": sorted({c["attribute"] for c in claims if c}),
             "concepts": concepts,
+            "scenarios": scenarios,
             "overrides": [
-                {"higher": h, "lower": l, "scope": {k: sorted(v) for k, v in (s or {}).items()}}
-                for h, l, s in kb.authority.overrides()
+                {"higher": h, "lower": low, "scope": {k: sorted(v) for k, v in (s or {}).items()}}
+                for h, low, s in kb.authority.overrides()
             ],
         }
 
@@ -191,6 +215,7 @@ def create_app(kb_path: str | Path = _DEFAULT_KB) -> FastAPI:
         view = _decision_view(kb, d)
         # a proof is only meaningful when there is a concrete decision to pin
         view["proof"] = build_proof(kb, d).to_dict()
+        log.info("ask %s/%s context=%s -> %s", req.entity, req.attribute, req.context, d.outcome.value)
         return view
 
     @app.post("/api/verify")

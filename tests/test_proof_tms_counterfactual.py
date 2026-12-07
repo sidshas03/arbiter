@@ -8,8 +8,8 @@ from arbiter.core import counterfactual as cf
 from arbiter.core.decide import Outcome
 from arbiter.core.dsl import parse
 from arbiter.core.engine import Engine, load
-from arbiter.core.ir import BiTemporal, Claim, Op, Quantity
-from arbiter.core.proof import build as build_proof, verify as verify_proof
+from arbiter.core.proof import build as build_proof
+from arbiter.core.proof import verify as verify_proof
 from arbiter.core.tms import TruthMaintenance
 
 KB_PATH = Path(str(files("arbiter").joinpath("data/knowledge.arb")))
@@ -31,6 +31,7 @@ def test_proof_verifies_against_snapshot(eng):
 
 def test_proof_survives_json_round_trip(eng):
     import json
+
     from arbiter.core.proof import Proof
     d = eng.ask("customer_data", "retention_window", {}, V)
     proof = build_proof(eng.kb, d)

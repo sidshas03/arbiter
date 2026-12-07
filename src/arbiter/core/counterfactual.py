@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date
 
-from .decide import Decision, Outcome, decide
+from .decide import Outcome, decide
 from .ir import Claim
 from .store import KnowledgeBase
 

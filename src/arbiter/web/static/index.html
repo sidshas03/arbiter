@@ -15,40 +15,27 @@
   html, body { margin: 0; }
   body { background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased;
     font: 14px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
-  .mono { font-family: var(--mono); }
-  a { color: inherit; }
-
   .page { max-width: 1140px; margin: 0 auto; padding: 0 28px; }
   header { padding: 30px 0 20px; border-bottom: 1px solid var(--line); }
   header .title { font-family: var(--mono); font-size: 15px; font-weight: 600; letter-spacing: .02em; }
-  header .sub { color: var(--muted); font-size: 13px; margin-top: 3px; max-width: 640px; }
-
-  .cols { display: grid; grid-template-columns: 1fr 268px; gap: 40px; padding: 26px 0 60px; align-items: start; }
-
+  header .sub { color: var(--muted); font-size: 13px; margin-top: 3px; max-width: 720px; }
+  header .sub a { color: var(--ink); }
+  .cols { display: grid; grid-template-columns: 1fr 300px; gap: 40px; padding: 26px 0 60px; align-items: start; }
   .label { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase;
     color: var(--faint); margin: 0 0 12px; }
-
-  /* scenarios as quiet inline links */
   .scenarios { margin-bottom: 26px; }
   .scenarios a { display: inline-block; font-size: 13px; color: var(--muted); text-decoration: none;
     border-bottom: 1px solid transparent; margin: 0 16px 8px 0; cursor: pointer; }
   .scenarios a:hover { color: var(--ink); border-bottom-color: var(--ink); }
-
-  /* query line — reads like a sentence, not a form */
   .query { font-size: 15px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 8px;
     padding-bottom: 20px; border-bottom: 1px solid var(--line2); }
-  .query select, .query input[type=text], .query input[type=date] {
+  .query select, .query input[type=date] {
     font: inherit; font-family: var(--mono); font-size: 14px; color: var(--ink);
-    border: none; border-bottom: 1px solid var(--line); background: transparent;
-    padding: 2px 2px 3px; }
+    border: none; border-bottom: 1px solid var(--line); background: transparent; padding: 2px 2px 3px; max-width: 280px; }
   .query select:focus, .query input:focus { outline: none; border-bottom-color: var(--accent); }
   .query .word { color: var(--faint); }
-  .chk { font-family: var(--mono); font-size: 13px; color: var(--muted); display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
   .query .go { font: inherit; font-size: 13px; cursor: pointer; background: var(--ink); color: #fff;
     border: none; padding: 5px 16px; border-radius: 2px; margin-left: 4px; }
-  .query .go:hover { opacity: .85; }
-
-  /* result */
   .result { padding-top: 26px; }
   .outcome { display: flex; align-items: center; gap: 9px; font-family: var(--mono); font-size: 12px;
     letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
@@ -56,24 +43,16 @@
   .dot.verified, .dot.conditionally_valid { background: var(--ok); }
   .dot.contradiction { background: var(--bad); }
   .dot.unresolved_authority, .dot.ambiguous_scope { background: var(--warn); }
-  .dot.insufficient_evidence { background: var(--faint); }
   .answer { font-size: 30px; font-weight: 500; letter-spacing: -.01em; margin: 12px 0 4px; font-family: var(--mono); }
   .answer.none { color: var(--faint); font-weight: 400; font-size: 22px; }
   .reason { color: var(--muted); max-width: 680px; }
-  .candidates { color: var(--muted); font-size: 13px; margin-top: 6px; }
-
-  table.claims { width: 100%; border-collapse: collapse; margin-top: 26px; font-family: var(--mono); font-size: 13px; }
+  table.claims { width: 100%; border-collapse: collapse; margin-top: 26px; font-family: var(--mono); font-size: 12.5px; }
   table.claims th { text-align: left; font-weight: 400; color: var(--faint); font-size: 11px;
     letter-spacing: .06em; text-transform: uppercase; padding: 0 14px 7px 0; border-bottom: 1px solid var(--line); }
   table.claims td { padding: 9px 14px 9px 0; border-bottom: 1px solid var(--line2); vertical-align: top; }
-  table.claims td.id { width: 36px; color: var(--ink); font-weight: 600; }
+  table.claims td.id { color: var(--ink); font-weight: 600; white-space: nowrap; }
   table.claims .st-binding { color: var(--ok); }
-  table.claims .st-conflict { color: var(--bad); }
-  table.claims .st-defeated { color: var(--warn); }
-  table.claims .st-excluded, table.claims tr.excluded td { color: var(--faint); }
-  table.claims tr.defeated td.stmt { text-decoration: line-through; text-decoration-color: var(--line); }
-  td.meta { color: var(--faint); font-size: 12px; white-space: nowrap; }
-
+  td.meta { color: var(--faint); font-size: 11px; }
   .proof { margin-top: 30px; padding-top: 18px; border-top: 1px solid var(--line); font-family: var(--mono); font-size: 13px; }
   .proof .snap { color: var(--muted); }
   .proof .acts { margin-top: 10px; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
@@ -81,128 +60,87 @@
   .proof a.act:hover { color: var(--ink); border-bottom-color: var(--ink); }
   .vout.pass { color: var(--ok); } .vout.fail { color: var(--bad); }
   .proof .note { color: var(--faint); font-size: 12px; margin-top: 8px; max-width: 620px; font-family: ui-sans-serif, system-ui; }
-
-  /* sidebar */
-  aside .kb .row { font-family: var(--mono); font-size: 12px; padding: 7px 0; border-bottom: 1px solid var(--line2); color: var(--muted); }
+  aside .kb .row { font-family: var(--mono); font-size: 11.5px; padding: 7px 0; border-bottom: 1px solid var(--line2); color: var(--muted); }
   aside .kb .row b { color: var(--ink); font-weight: 600; }
-  aside .kb .row .m { color: var(--faint); font-size: 11px; display: block; }
-  aside .ovr { font-family: var(--mono); font-size: 12px; color: var(--muted); padding: 5px 0; }
-  aside .ovr b { color: var(--ink); }
+  aside .kb .row .m { color: var(--faint); font-size: 10.5px; display: block; }
   .err { color: var(--bad); font-family: var(--mono); font-size: 13px; padding-top: 20px; }
+  .more { color: var(--faint); font-size: 12px; margin-top: 8px; font-family: var(--mono); }
 </style>
 </head>
 <body>
 <div class="page">
   <header>
     <div class="title">arbiter</div>
-    <div class="sub">Temporal knowledge consistency engine. Returns an answer only when the claims justify one; otherwise it abstains and says why.</div>
+    <div class="sub">Retention decisions over the <a id="ds_link" href="#" target="_blank" rel="noopener">NARA General Records Schedules</a> CSV (real public dataset). Answers only when the schedule justifies one.</div>
   </header>
-
   <div class="cols">
     <section>
       <div class="scenarios" id="scenarios"></div>
-
       <div class="query">
         <span class="word">what is</span>
         <select id="attribute"></select>
         <span class="word">of</span>
         <select id="entity"></select>
-        <span class="word">when</span>
-        <label class="chk"><input type="checkbox" id="ctx_eu" /> jurisdiction=EU</label>
-        <input type="text" id="ctx_custom" placeholder="k=v" size="8" />
         <span class="word">as of</span>
         <input type="date" id="as_of" value="2024-06-01" />
-        <input type="date" id="as_of_tx" title="transaction time (optional)" />
         <button class="go" id="ask">resolve</button>
       </div>
-
       <div class="result" id="result"></div>
     </section>
-
     <aside>
-      <p class="label">Claims</p>
+      <p class="label" id="claims_label">Claims</p>
       <div class="kb" id="kb"></div>
-      <p class="label" style="margin-top:26px">Authority</p>
-      <div id="overrides"></div>
     </aside>
   </div>
 </div>
-
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
-const stmt = (c) => esc(c.statement.replace(c.id + ": ", ""));
-const vto = (d) => d === "9999-12-31" ? "∞" : d;
-
-const SCENARIOS = [
-  { t: "compatible maxima", e: "customer_data", a: "retention_window", eu: true,  d: "2024-06-01" },
-  { t: "condition not met", e: "customer_data", a: "retention_window", eu: false, d: "2024-06-01" },
-  { t: "authority resolves", e: "telemetry",    a: "retention_window", eu: true,  d: "2024-06-01" },
-  { t: "unresolved authority", e: "telemetry",  a: "retention_window", eu: false, d: "2024-06-01" },
-  { t: "self-contradiction", e: "audit_log",    a: "retention_window", eu: false, d: "2024-06-01" },
-  { t: "categorical", e: "falcon",              a: "rollout_status",   eu: false, d: "2024-08-01" },
-  { t: "ambiguous scope", e: "personal_information", a: "retention_window", eu: false, d: "2024-06-01" },
-  { t: "bitemporal (2025)", e: "billing_record", a: "retention_window", eu: false, d: "2025-06-01" },
-];
-
-const TAMPER_EDIT = {
-  kind: "replace", claim_id: "P1",
-  dsl: "claim P1: retention_window of customer_data <= 45 days authority global_ops valid from 2024-01-01 ;",
-};
+const stmt = (c) => esc((c.statement || "").replace(c.id + ": ", ""));
 
 let LAST_PROOF = null;
+let LAST_DECISION = null;
+let KB = null;
 
 async function loadKB() {
-  const kb = await (await fetch("/api/kb")).json();
-  const aliases = kb.concepts.flatMap(c => c.aliases);
-  const entities = [...new Set([...kb.entities, ...aliases])].sort();
-  $("entity").innerHTML = entities.map(e => `<option>${e}</option>`).join("");
-  $("attribute").innerHTML = kb.attributes.map(a => `<option>${a}</option>`).join("");
-
-  $("kb").innerHTML = kb.claims.map(c => `
-    <div class="row"><b>${c.id}</b> ${stmt(c)}
-      <span class="m">${c.authority} · ${c.valid_from}→${vto(c.valid_to)}${
-        c.conditions.length ? " · when " + c.conditions.map(esc).join(", ") : ""}</span></div>`).join("");
-
-  $("overrides").innerHTML = kb.overrides.map(o => {
-    const scope = Object.keys(o.scope).length
-      ? "when " + Object.entries(o.scope).map(([k,v]) => `${k}=${v.join("/")}`).join(", ") : "always";
-    return `<div class="ovr"><b>${o.higher}</b> over ${o.lower} <span style="color:var(--faint)">· ${scope}</span></div>`;
-  }).join("");
+  KB = await (await fetch("/api/kb")).json();
+  if (KB.dataset_url) $("ds_link").href = KB.dataset_url;
+  $("claims_label").textContent = `Claims (${KB.claims.length}) · NARA GRS`;
+  $("entity").innerHTML = KB.entities.map(e => `<option>${e}</option>`).join("");
+  $("attribute").innerHTML = KB.attributes.map(a => `<option>${a}</option>`).join("");
+  // show a sample of real rows, not the whole 190+
+  const sample = KB.claims.slice(0, 40);
+  $("kb").innerHTML = sample.map(c => `
+    <div class="row"><b>${esc(c.id)}</b> ${stmt(c)}
+      <span class="m">${esc(c.source || c.authority)}</span></div>`).join("")
+    + (KB.claims.length > 40 ? `<div class="more">… ${KB.claims.length - 40} more from the CSV</div>` : "");
+  buildScenarios(KB.scenarios || []);
 }
 
-function buildScenarios() {
+function buildScenarios(list) {
   $("scenarios").innerHTML = "";
-  SCENARIOS.forEach(s => {
+  list.forEach(s => {
     const a = document.createElement("a");
     a.textContent = s.t;
     a.onclick = () => {
+      if (![...$("entity").options].some(o => o.value === s.e)) return;
       $("entity").value = s.e; $("attribute").value = s.a;
-      $("ctx_eu").checked = s.eu; $("ctx_custom").value = ""; $("as_of").value = s.d;
       ask();
     };
     $("scenarios").appendChild(a);
   });
 }
 
-function context() {
-  const ctx = {};
-  if ($("ctx_eu").checked) ctx.jurisdiction = "EU";
-  const extra = $("ctx_custom").value.trim();
-  if (extra.includes("=")) { const [k, v] = extra.split("="); ctx[k.trim()] = v.trim(); }
-  return ctx;
-}
-
 async function ask() {
   const body = {
-    entity: $("entity").value, attribute: $("attribute").value, context: context(),
-    as_of_valid: $("as_of").value || null, as_of_tx: $("as_of_tx").value || null,
+    entity: $("entity").value, attribute: $("attribute").value, context: {},
+    as_of_valid: $("as_of").value || null,
   };
   try {
     const r = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
     const d = await r.json();
-    LAST_PROOF = d.proof;
+    LAST_PROOF = d.proof; LAST_DECISION = d;
     render(d);
   } catch (e) {
     $("result").innerHTML = `<div class="err">request failed: ${esc(e.message)}</div>`;
@@ -210,34 +148,17 @@ async function ask() {
 }
 
 function render(d) {
-  const binding = new Set(d.binding), defeated = new Set(Object.keys(d.defeated)), conflict = new Set(d.conflicting);
+  const binding = new Set(d.binding);
   const rows = [];
-  const add = (cid, status, statusTxt, cls) => {
-    const c = d.claims[cid] || { id: cid, statement: cid + ": ?", authority: "", valid_from: "", valid_to: "", conditions: [], evidence_hash: "" };
-    rows.push(`<tr class="${cls}">
-      <td class="id">${c.id}</td>
-      <td class="stmt">${stmt(c)}</td>
-      <td class="st-${status}">${statusTxt}</td>
-      <td class="meta">${c.authority}${c.evidence_hash ? " · " + c.evidence_hash : ""}</td></tr>`);
-  };
   d.applicable.forEach(cid => {
-    if (defeated.has(cid)) add(cid, "defeated", "defeated by " + d.defeated[cid], "defeated");
-    else if (conflict.has(cid) && d.abstained) add(cid, "conflict", "conflict", "");
-    else if (binding.has(cid)) add(cid, "binding", "binding", "");
-    else add(cid, "applicable", "applies", "");
+    const c = d.claims[cid] || { id: cid, statement: cid, authority: "", evidence_hash: "", source: "" };
+    const kind = binding.has(cid) ? "binding" : "applies";
+    rows.push(`<tr><td class="id">${esc(c.id)}</td><td>${stmt(c)}</td>
+      <td class="st-${kind}">${kind}</td>
+      <td class="meta">${esc(c.source || c.authority)}</td></tr>`);
   });
-  Object.entries(d.excluded).forEach(([cid, why]) => add(cid, "excluded", esc(why), "excluded"));
-
-  const table = rows.length ? `<table class="claims">
-    <tr><th>id</th><th>claim</th><th>status</th><th>source</th></tr>${rows.join("")}</table>` : "";
-
-  const answer = d.answer !== null
-    ? `<div class="answer">${esc(d.answer)}</div>`
-    : `<div class="answer none">abstained</div>`;
-
-  const candidates = d.candidates.length
-    ? `<div class="candidates">candidate concepts: ${d.candidates.map(esc).join(", ")}</div>` : "";
-
+  const table = rows.length ? `<table class="claims"><tr><th>id</th><th>claim</th><th>status</th><th>authority</th></tr>${rows.join("")}</table>` : "";
+  const answer = d.answer !== null ? `<div class="answer">${esc(d.answer)}</div>` : `<div class="answer none">abstained</div>`;
   const proof = !d.abstained ? `
     <div class="proof">
       <span class="snap">proof · snapshot ${d.snapshot_hash}</span>
@@ -246,30 +167,44 @@ function render(d) {
         <a class="act" onclick="verify(true)">tamper &amp; re-verify</a>
         <span id="vout" class="vout"></span>
       </div>
-      <div class="note">tamper rewrites claim P1 (90→45 days) in a throw-away copy and re-checks this exact proof — a decision can't silently go stale.</div>
-    </div>` : `<div class="proof"><span class="snap">no proof — abstention is the correct result here.</span></div>`;
-
+      <div class="note">tamper lowers the binding claim’s floor in a throw-away copy, then re-checks this proof against it.</div>
+    </div>` : "";
   $("result").innerHTML = `
-    <div class="outcome"><span class="dot ${d.outcome}"></span>${d.outcome.replace(/_/g, " ")}</div>
+    <div class="outcome"><span class="dot ${d.outcome}"></span>${d.outcome.replace(/_/g," ")}</div>
     ${answer}
     <div class="reason">${esc(d.reasoning)}</div>
-    ${candidates}
-    ${table}
-    ${proof}`;
+    ${table}${proof}`;
+}
+
+function tamperEdit() {
+  // Build a replace from the binding claim in the last decision — don't hardcode toy IDs.
+  const cid = (LAST_DECISION && LAST_DECISION.binding && LAST_DECISION.binding[0])
+    || (LAST_DECISION && LAST_DECISION.applicable && LAST_DECISION.applicable[0]);
+  const c = LAST_DECISION && LAST_DECISION.claims && LAST_DECISION.claims[cid];
+  if (!c) return null;
+  // Drop retention by half (still in years) so the proof must fail.
+  const m = (c.statement || "").match(/(>=|<=|>|<|=)\s+([\d.]+)\s+(\w+)/);
+  if (!m) return null;
+  const years = Math.max(1, Math.floor(parseFloat(m[2]) / 2));
+  return {
+    kind: "replace", claim_id: c.id,
+    dsl: `claim ${c.id}: retention_window of ${c.entity} >= ${years} years authority nara_grs ;`,
+  };
 }
 
 async function verify(tamper) {
   const out = $("vout");
   out.textContent = "…"; out.className = "vout";
-  const body = { proof: LAST_PROOF, edits: tamper ? [TAMPER_EDIT] : [] };
-  const r = await fetch("/api/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const edits = tamper ? [tamperEdit()].filter(Boolean) : [];
+  if (tamper && !edits.length) { out.textContent = "fail — could not build tamper edit"; out.className = "vout fail"; return; }
+  const r = await fetch("/api/verify", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ proof: LAST_PROOF, edits }) });
   const v = await r.json();
   out.className = "vout " + (v.ok ? "pass" : "fail");
   out.textContent = (v.ok ? "pass — " : "fail — ") + v.message;
 }
 
 $("ask").onclick = ask;
-buildScenarios();
 loadKB();
 </script>
 </body>

@@ -3,11 +3,18 @@ from importlib.resources import files
 from pathlib import Path
 
 import pytest
-
 from arbiter.corpus import load_docs
 from arbiter.engine import answer_query
-from arbiter.models import (CONFLICT, CURRENT, NO_DATA, PENDING, PENDING_ONLY,
-                            RESOLVED, SUPERSEDED, Doc)
+from arbiter.models import (
+    CONFLICT,
+    CURRENT,
+    NO_DATA,
+    PENDING,
+    PENDING_ONLY,
+    RESOLVED,
+    SUPERSEDED,
+    Doc,
+)
 from arbiter.resolve import resolve_attribute
 from arbiter.retrieval import Retriever
 from arbiter.staleness import lifecycle, superseded_ids

@@ -20,7 +20,7 @@ from datetime import date
 from enum import Enum
 
 from . import constraints
-from .ir import Claim, Op
+from .ir import Claim
 from .store import KnowledgeBase
 
 _DIM_LABEL = {"duration": "days", "rate": "req/s", "money": "", "count": ""}
@@ -52,7 +52,7 @@ class Decision:
     excluded: dict[str, str] = field(default_factory=dict)      # claim_id -> reason
     candidates: list[str] = field(default_factory=list)         # for ambiguous scope
     snapshot_hash: str = ""
-    result: "constraints.ConsistencyResult | None" = None       # region used for the answer
+    result: constraints.ConsistencyResult | None = None       # region used for the answer
 
     @property
     def abstained(self) -> bool:
@@ -64,6 +64,11 @@ def _fmt_numeric(res: constraints.ConsistencyResult) -> str:
     label = _DIM_LABEL.get(res.dimension, "")
 
     def g(x: float) -> str:
+        # Prefer whole years when the bound is an exact year multiple — NARA GRS
+        # is authored in years; showing "1095 days" hides that.
+        if res.dimension == "duration" and float(x).is_integer() and int(x) >= 365 and int(x) % 365 == 0:
+            y = int(x) // 365
+            return f"{y} year" if y == 1 else f"{y} years"
         n = int(x) if float(x).is_integer() else round(x, 4)
         return f"{n} {label}".strip()
 
