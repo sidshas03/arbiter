@@ -29,7 +29,18 @@ from ..core.proof import Proof, build as build_proof, verify as verify_proof
 from ..core.store import KnowledgeBase
 
 _DEFAULT_KB = Path(str(files("arbiter").joinpath("data/knowledge.arb")))
-_STATIC = Path(str(files("arbiter").joinpath("web/static")))
+
+
+def _static_dir() -> Path:
+    # When run from a source checkout, serve the live files so UI edits show up
+    # without a reinstall; otherwise fall back to the packaged copy.
+    local = Path.cwd() / "src" / "arbiter" / "web" / "static"
+    if (local / "index.html").is_file():
+        return local
+    return Path(str(files("arbiter").joinpath("web/static")))
+
+
+_STATIC = _static_dir()
 
 
 # --- request models ---------------------------------------------------------
