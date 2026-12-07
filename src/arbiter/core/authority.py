@@ -27,6 +27,10 @@ class AuthorityGraph:
         """higher overrides lower, optionally only when scope matches the context."""
         self._g.add_edge(higher, lower, scope=scope or {})
 
+    def overrides(self) -> list[tuple[str, str, dict[str, set[str]]]]:
+        """All override edges as (higher, lower, scope), for display/introspection."""
+        return [(u, v, data.get("scope", {})) for u, v, data in self._g.edges(data=True)]
+
     def _active(self, context: dict[str, str]) -> nx.DiGraph:
         def scope_ok(scope: dict[str, set[str]]) -> bool:
             return all(context.get(k) in allowed for k, allowed in scope.items())

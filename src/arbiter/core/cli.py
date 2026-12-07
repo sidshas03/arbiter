@@ -169,6 +169,19 @@ def _cmd_simulate(args) -> int:
     return 2 if broken else 0
 
 
+def _cmd_serve(args) -> int:
+    try:
+        import uvicorn
+        from ..web.app import create_app
+    except ImportError:
+        print("the web demo needs the optional extra:  pip install '.[web]'")
+        return 1
+    app = create_app(args.kb)
+    print(f"Arbiter demo on http://{args.host}:{args.port}  (kb: {args.kb})")
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+    return 0
+
+
 def _date(s: str) -> date:
     return date.fromisoformat(s)
 
@@ -207,6 +220,11 @@ def main(argv: list[str] | None = None) -> int:
                        help="re-check a proof against a knowledge base (fails on drift/tamper)")
     v.add_argument("proof", help="proof JSON file produced by 'arbiter prove'")
     v.set_defaults(func=_cmd_verify)
+
+    sv = sub.add_parser("serve", help="launch the web demo (needs the '.[web]' extra)")
+    sv.add_argument("--host", default="127.0.0.1")
+    sv.add_argument("--port", type=int, default=8000)
+    sv.set_defaults(func=_cmd_serve)
 
     ck = sub.add_parser("check", parents=[common_time])
     ck.add_argument("--entity", required=True)

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "arbiter"
 version = "0.1.0"
-description = "Contradiction- and staleness-aware retrieval over a versioned operational corpus."
+description = "Temporal knowledge consistency and decision engine (SMT-backed), with a thin web demo."
 requires-python = ">=3.11"
 dependencies = [
     # reasoning core
@@ -19,6 +19,12 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest==8.3.4"]
+# The web demo is optional on purpose: the core reasoning engine has no business
+# depending on an HTTP server. Install with:  pip install '.[web]'
+web = [
+    "fastapi==0.115.6",
+    "uvicorn==0.34.0",
+]
 
 [project.scripts]
 arbiter = "arbiter.core.cli:main"
@@ -27,7 +33,7 @@ arbiter = "arbiter.core.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-arbiter = ["data/*.json", "data/*.arb"]
+arbiter = ["data/*.json", "data/*.arb", "web/static/*"]
 
 [tool.pytest.ini_options]
 addopts = "-q"

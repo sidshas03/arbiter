@@ -152,6 +152,20 @@ make demo     # narrated walk through every outcome + the proof verifier
 `make demo` runs [`scripts/demo.sh`](scripts/demo.sh); the annotated walkthrough
 of what each step proves is in [`docs/DEMO.md`](docs/DEMO.md).
 
+### Visual demo (web UI)
+
+For a clickable version — query builder, color-coded outcomes, the conflicting
+and defeated claims highlighted, and a live "verify proof / tamper the KB"
+toggle — install the optional web extra and serve it:
+
+```bash
+pip install '.[web]'
+arbiter serve                 # http://127.0.0.1:8000  (API docs at /api/docs)
+```
+
+The browser talks to a thin FastAPI layer (`src/arbiter/web/`) that adds no
+reasoning of its own — it just renders what `arbiter.core` decides.
+
 Individual commands:
 
 ```bash

@@ -25,6 +25,11 @@ class Ontology:
     def add_concept(self, canonical: str, aliases: list[str] | None = None) -> None:
         self._concepts[canonical] = Concept(canonical, set(aliases or []) | {canonical})
 
+    @property
+    def concepts(self) -> dict[str, Concept]:
+        """Read-only view for display/introspection (e.g. the web demo)."""
+        return dict(self._concepts)
+
     def resolve(self, term: str) -> tuple[str | None, list[str]]:
         """Return (canonical, candidates).
 

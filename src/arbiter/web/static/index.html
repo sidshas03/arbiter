@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Arbiter — knowledge consistency & decision engine</title>
+<style>
+  :root {
+    --bg: #0f1419; --panel: #171d26; --panel2: #1e2631; --line: #2a333f;
+    --ink: #e6edf3; --muted: #8b97a6; --accent: #4c8dff;
+    --ok: #2ea043; --cond: #2f81f7; --contra: #e5534b; --unres: #d29922;
+    --ambig: #a371f7; --insuf: #6e7781; --chip: #222c38;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  code, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  header { padding: 18px 24px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { margin: 0; font-size: 18px; letter-spacing: .2px; }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+  .wrap { display: grid; grid-template-columns: 340px 1fr; gap: 0; height: calc(100vh - 71px); }
+  .side { border-right: 1px solid var(--line); overflow: auto; padding: 16px; background: var(--panel); }
+  .main { overflow: auto; padding: 20px 24px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
+    margin: 18px 0 8px; }
+  h2:first-child { margin-top: 0; }
+
+  .scenarios { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+  .scenarios button { background: var(--panel2); color: var(--ink); border: 1px solid var(--line);
+    padding: 7px 11px; border-radius: 7px; cursor: pointer; font-size: 12.5px; }
+  .scenarios button:hover { border-color: var(--accent); }
+
+  .form { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 16px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .form label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .form select, .form input { width: 100%; background: var(--bg); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 7px; padding: 8px; font-size: 13px; }
+  .form .full { grid-column: 1 / -1; }
+  .ctxrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .toggle { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-size: 13px;
+    background: var(--chip); border: 1px solid var(--line); padding: 6px 10px; border-radius: 7px; cursor: pointer; }
+  .askbtn { grid-column: 1 / -1; background: var(--accent); color: #fff; border: none;
+    padding: 11px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .askbtn:hover { filter: brightness(1.08); }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 18px; margin-top: 18px; }
+  .badge { display: inline-block; padding: 4px 11px; border-radius: 999px; font-size: 12px;
+    font-weight: 700; letter-spacing: .04em; color: #0b0e12; }
+  .b-verified { background: var(--ok); } .b-conditionally_valid { background: var(--cond); color:#fff; }
+  .b-contradiction { background: var(--contra); color:#fff; } .b-unresolved_authority { background: var(--unres); }
+  .b-ambiguous_scope { background: var(--ambig); color:#fff; } .b-insufficient_evidence { background: var(--insuf); color:#fff; }
+
+  .answer { font-size: 26px; font-weight: 600; margin: 12px 0 2px; }
+  .answer.abstain { color: var(--muted); font-style: italic; font-size: 20px; }
+  .reason { color: var(--muted); margin: 6px 0 14px; }
+
+  .claim { border: 1px solid var(--line); border-left-width: 3px; border-radius: 7px;
+    padding: 9px 12px; margin: 7px 0; background: var(--panel2); }
+  .claim .cid { font-weight: 700; } .claim .meta { color: var(--muted); font-size: 12px; margin-top: 3px; }
+  .claim.binding { border-left-color: var(--ok); }
+  .claim.conflict { border-left-color: var(--contra); }
+  .claim.defeated { border-left-color: var(--unres); opacity: .75; }
+  .claim.defeated .cid { text-decoration: line-through; }
+  .claim.excluded { border-left-color: var(--insuf); opacity: .65; }
+  .tag { font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; padding: 1px 7px;
+    border-radius: 4px; margin-left: 8px; vertical-align: middle; }
+  .tag.binding { background: var(--ok); color: #0b0e12; }
+  .tag.conflict { background: var(--contra); color: #fff; }
+  .tag.defeated { background: var(--unres); color: #0b0e12; }
+  .tag.excluded { background: var(--insuf); color: #fff; }
+
+  .proof { margin-top: 16px; border-top: 1px dashed var(--line); padding-top: 14px; }
+  .proof .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .vbtn { background: var(--panel2); border: 1px solid var(--line); color: var(--ink);
+    padding: 8px 14px; border-radius: 7px; cursor: pointer; }
+  .vbtn:hover { border-color: var(--accent); }
+  .vresult { font-weight: 600; }
+  .vresult.pass { color: var(--ok); } .vresult.fail { color: var(--contra); }
+  .hash { color: var(--muted); }
+  .kbclaim { font-size: 12.5px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .kbclaim .cid { color: var(--accent); font-weight: 700; }
+  .kbclaim .m { color: var(--muted); }
+  .ovr { font-size: 12.5px; color: var(--ink); padding: 4px 0; }
+  .err { color: var(--contra); margin-top: 12px; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Arbiter</h1>
+  <p>Temporal knowledge consistency &amp; decision engine — answers only when it can justify one, abstains with a reason otherwise.</p>
+</header>
+
+<div class="wrap">
+  <aside class="side">
+    <h2>Scenarios</h2>
+    <div class="scenarios" id="scenarios"></div>
+    <h2>Knowledge base</h2>
+    <div id="kb"></div>
+    <h2>Authority overrides</h2>
+    <div id="overrides"></div>
+  </aside>
+
+  <main class="main">
+    <div class="form" id="form">
+      <div>
+        <label>Entity</label>
+        <select id="entity"></select>
+      </div>
+      <div>
+        <label>Attribute</label>
+        <select id="attribute"></select>
+      </div>
+      <div class="full">
+        <label>Context</label>
+        <div class="ctxrow">
+          <label class="toggle"><input type="checkbox" id="ctx_eu" /> jurisdiction = EU</label>
+          <input id="ctx_custom" placeholder="extra context, e.g. tier=gold (optional)" style="flex:1; min-width:200px" />
+        </div>
+      </div>
+      <div>
+        <label>As-of (valid time)</label>
+        <input type="date" id="as_of" value="2024-06-01" />
+      </div>
+      <div>
+        <label>As-of (transaction time, optional)</label>
+        <input type="date" id="as_of_tx" />
+      </div>
+      <button class="askbtn" id="ask">Ask</button>
+    </div>
+
+    <div id="result"></div>
+  </main>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const OUTCOME_LABEL = {
+  verified: "VERIFIED", conditionally_valid: "CONDITIONALLY VALID",
+  contradiction: "CONTRADICTION", unresolved_authority: "UNRESOLVED AUTHORITY",
+  ambiguous_scope: "AMBIGUOUS SCOPE", insufficient_evidence: "INSUFFICIENT EVIDENCE",
+};
+
+const SCENARIOS = [
+  { t: "Compatible maxima (EU)", e: "customer_data", a: "retention_window", eu: true,  d: "2024-06-01" },
+  { t: "Condition not met",      e: "customer_data", a: "retention_window", eu: false, d: "2024-06-01" },
+  { t: "Authority resolves (EU)",e: "telemetry",     a: "retention_window", eu: true,  d: "2024-06-01" },
+  { t: "Unresolved authority",   e: "telemetry",     a: "retention_window", eu: false, d: "2024-06-01" },
+  { t: "Self-contradiction",     e: "audit_log",     a: "retention_window", eu: false, d: "2024-06-01" },
+  { t: "Categorical conflict",   e: "falcon",        a: "rollout_status",   eu: false, d: "2024-08-01" },
+  { t: "Ambiguous scope",        e: "personal_information", a: "retention_window", eu: false, d: "2024-06-01" },
+  { t: "Bitemporal (2025)",      e: "billing_record",a: "retention_window", eu: false, d: "2025-06-01" },
+];
+
+// the tamper the demo applies to a customer_data proof: silently tighten 90 -> 45
+const TAMPER_EDIT = {
+  kind: "replace", claim_id: "P1",
+  dsl: "claim P1: retention_window of customer_data <= 45 days authority global_ops valid from 2024-01-01 ;",
+};
+
+let LAST_PROOF = null;
+
+async function loadKB() {
+  const kb = await (await fetch("/api/kb")).json();
+  const esel = $("entity"), asel = $("attribute");
+  // entities include concept aliases so ambiguous-scope is selectable
+  const aliases = kb.concepts.flatMap(c => c.aliases);
+  const entities = [...new Set([...kb.entities, ...aliases])].sort();
+  esel.innerHTML = entities.map(e => `<option>${e}</option>`).join("");
+  asel.innerHTML = kb.attributes.map(a => `<option>${a}</option>`).join("");
+
+  $("kb").innerHTML = kb.claims.map(c => `
+    <div class="kbclaim">
+      <span class="cid">${c.id}</span> ${esc(c.statement.replace(c.id + ": ", ""))}
+      <div class="m">${c.authority} · valid ${c.valid_from}→${c.valid_to === "9999-12-31" ? "∞" : c.valid_to}${
+        c.conditions.length ? " · when " + c.conditions.map(esc).join(", ") : ""}</div>
+    </div>`).join("");
+
+  $("overrides").innerHTML = kb.overrides.map(o => {
+    const scope = Object.keys(o.scope).length
+      ? " when " + Object.entries(o.scope).map(([k,v]) => `${k}=${v.join("/")}`).join(", ")
+      : " (always)";
+    return `<div class="ovr"><b>${o.higher}</b> ▸ ${o.lower}<span class="m">${scope}</span></div>`;
+  }).join("");
+}
+
+function buildScenarios() {
+  $("scenarios").innerHTML = "";
+  SCENARIOS.forEach(s => {
+    const b = document.createElement("button");
+    b.textContent = s.t;
+    b.onclick = () => {
+      $("entity").value = s.e; $("attribute").value = s.a;
+      $("ctx_eu").checked = s.eu; $("ctx_custom").value = ""; $("as_of").value = s.d;
+      ask();
+    };
+    $("scenarios").appendChild(b);
+  });
+}
+
+function context() {
+  const ctx = {};
+  if ($("ctx_eu").checked) ctx.jurisdiction = "EU";
+  const extra = $("ctx_custom").value.trim();
+  if (extra.includes("=")) { const [k, v] = extra.split("="); ctx[k.trim()] = v.trim(); }
+  return ctx;
+}
+
+async function ask() {
+  const body = {
+    entity: $("entity").value, attribute: $("attribute").value, context: context(),
+    as_of_valid: $("as_of").value || null, as_of_tx: $("as_of_tx").value || null,
+  };
+  let d;
+  try {
+    const r = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
+    d = await r.json();
+  } catch (e) {
+    $("result").innerHTML = `<div class="card err">request failed: ${esc(e.message)}</div>`;
+    return;
+  }
+  LAST_PROOF = d.proof;
+  render(d);
+}
+
+function claimRow(d, cid, kind) {
+  const c = d.claims[cid];
+  if (!c) return `<div class="claim ${kind}"><span class="cid">${cid}</span></div>`;
+  let extra = "";
+  if (kind === "defeated") extra = ` <span class="m">defeated by ${d.defeated[cid]}</span>`;
+  if (kind === "excluded") extra = ` <span class="m">— ${esc(d.excluded[cid])}</span>`;
+  return `<div class="claim ${kind}">
+      <span class="cid">${c.id}</span> ${esc(c.statement.replace(c.id + ": ", ""))}
+      <span class="tag ${kind}">${kind}</span>${extra}
+      <div class="meta">${c.authority} · valid ${c.valid_from}→${c.valid_to === "9999-12-31" ? "∞" : c.valid_to}${
+        c.conditions.length ? " · when " + c.conditions.map(esc).join(", ") : ""} · ev ${c.evidence_hash}</div>
+    </div>`;
+}
+
+function render(d) {
+  const bindingSet = new Set(d.binding);
+  const defeatedSet = new Set(Object.keys(d.defeated));
+  const conflictSet = new Set(d.conflicting);
+
+  const rows = [];
+  d.applicable.forEach(cid => {
+    const kind = defeatedSet.has(cid) ? "defeated"
+      : conflictSet.has(cid) && d.abstained ? "conflict"
+      : bindingSet.has(cid) ? "binding" : "applicable";
+    rows.push(claimRow(d, cid, kind));
+  });
+  Object.keys(d.excluded).forEach(cid => rows.push(claimRow(d, cid, "excluded")));
+
+  const answerHtml = d.answer !== null
+    ? `<div class="answer">${esc(d.answer)}</div>`
+    : `<div class="answer abstain">— abstained —</div>`;
+
+  const candidates = d.candidates.length
+    ? `<div class="reason">candidate concepts: ${d.candidates.map(esc).join(", ")}</div>` : "";
+
+  // a proof is only worth exercising when there is a concrete (non-abstained) answer
+  const proofHtml = !d.abstained ? `
+    <div class="proof">
+      <div class="row">
+        <span class="hash">proof snapshot <span class="mono">${d.snapshot_hash}</span></span>
+        <button class="vbtn" onclick="verify(false)">Verify proof</button>
+        <button class="vbtn" onclick="verify(true)">Tamper KB &amp; re-verify</button>
+        <span id="vout" class="vresult"></span>
+      </div>
+      <div class="hint">“Tamper” silently rewrites claim P1 (90→45 days) in a throw-away copy, then re-checks this exact proof against it.</div>
+    </div>` : `<div class="hint">No proof to verify — the engine abstained, which is the correct outcome here.</div>`;
+
+  $("result").innerHTML = `
+    <div class="card">
+      <span class="badge b-${d.outcome}">${OUTCOME_LABEL[d.outcome]}</span>
+      ${answerHtml}
+      <div class="reason">${esc(d.reasoning)}</div>
+      ${candidates}
+      ${rows.length ? `<h2 style="margin-top:14px">Claims considered</h2>${rows.join("")}` : ""}
+      ${proofHtml}
+    </div>`;
+}
+
+async function verify(tamper) {
+  const out = $("vout");
+  out.textContent = "checking…"; out.className = "vresult";
+  const body = { proof: LAST_PROOF, edits: tamper ? [TAMPER_EDIT] : [] };
+  const r = await fetch("/api/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const v = await r.json();
+  out.className = "vresult " + (v.ok ? "pass" : "fail");
+  out.textContent = (v.ok ? "PASS — " : "FAIL — ") + v.message;
+}
+
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+$("ask").onclick = ask;
+buildScenarios();
+loadKB();
+</script>
+</body>
+</html>
