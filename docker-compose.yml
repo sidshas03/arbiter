@@ -1,0 +1,36 @@
+# Production-shaped single-instance deployment: durable journal on a named
+# volume, API authentication required, and a per-caller rate limit. Before the
+# first request, mint a key (see docs/DEPLOY.md):
+#
+#   docker compose run --rm arbiter \
+#       python -m arbiter.core.cli apikey --auth-db /data/arbiter-auth.db create --name ops
+#
+services:
+  arbiter:
+    build: .
+    image: arbiter:latest
+    ports:
+      - "8000:8000"
+    environment:
+      ARBITER_DB_PATH: /data/arbiter.db
+      ARBITER_AUTH_DB_PATH: /data/arbiter-auth.db
+      ARBITER_REQUIRE_AUTH: "1"
+      ARBITER_RATE_LIMIT_RPM: "120"
+      ARBITER_SOLVER_TIMEOUT_MS: "5000"
+      ARBITER_LOG_LEVEL: INFO
+    volumes:
+      - arbiter-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3).getcode()==200 else 1)
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  arbiter-data:
