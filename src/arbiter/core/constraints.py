@@ -17,6 +17,7 @@ smaller scope or a bigger budget", not a silent "consistent".
 """
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass, field
 
 import z3
@@ -25,6 +26,16 @@ from . import metrics
 from .ir import Claim, Op
 
 _NUMERIC_DIMS = {"duration", "rate", "money", "count"}
+
+# Z3's default context is a process-global object that is NOT thread-safe:
+# concurrent solves (FastAPI runs the sync endpoints in a threadpool) corrupt
+# it and abort the interpreter with a fatal _PyThreadState_Attach error. Every
+# Z3 interaction in this package goes through check(), so one process-wide lock
+# serialises it and makes the service safe under concurrent requests. Solves are
+# short and CPU-bound, so serialising them costs little; to use more than one
+# core, run multiple worker processes -- each gets its own interpreter and Z3
+# context (see docs/DEPLOY.md), which is how CPU-bound Python scales anyway.
+_SOLVER_LOCK = threading.Lock()
 
 
 @dataclass
@@ -151,7 +162,7 @@ def check(claims: list[Claim], timeout_ms: int = 0) -> ConsistencyResult:
         return ConsistencyResult(False, "mixed", conflicting=sorted(c.claim_id for c in claims))
     dim = next(iter(dims))
     metrics.SOLVER_CHECKS.inc(dimension=dim)
-    with metrics.SOLVER_SECONDS.time(dimension=dim):
+    with _SOLVER_LOCK, metrics.SOLVER_SECONDS.time(dimension=dim):
         if dim == "category":
             return _check_categorical(claims, timeout_ms)
         return _check_numeric(claims, dim, timeout_ms)
