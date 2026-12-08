@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import networkx as nx
 
+from .errors import IntegrityError
+
 
 class AuthorityGraph:
     def __init__(self):
@@ -22,6 +24,10 @@ class AuthorityGraph:
 
     def add_authority(self, name: str) -> None:
         self._g.add_node(name)
+
+    def nodes(self) -> list[str]:
+        """All authority names known to the graph, including isolated ones."""
+        return list(self._g.nodes)
 
     def add_override(self, higher: str, lower: str, scope: dict[str, set[str]] | None = None) -> None:
         """higher overrides lower, optionally only when scope matches the context."""
@@ -64,4 +70,4 @@ class AuthorityGraph:
             cycle = nx.find_cycle(self._g)
         except nx.NetworkXNoCycle:
             return
-        raise ValueError(f"authority override cycle: {cycle}")
+        raise IntegrityError(f"authority override cycle: {cycle}")

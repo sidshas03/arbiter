@@ -24,6 +24,7 @@ from datetime import date
 
 from lark import Lark, Transformer, v_args
 
+from .errors import ParseError
 from .ir import DATE_MAX, DATE_MIN, BiTemporal, Categorical, Claim, Condition, Op, Quantity
 
 _GRAMMAR = r"""
@@ -67,7 +68,7 @@ COMMENT: /#[^\n]*/
 _OP = {o.value: o for o in Op}
 
 
-class DSLError(ValueError):
+class DSLError(ParseError):
     pass
 
 

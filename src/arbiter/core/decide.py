@@ -9,8 +9,9 @@ answer are genuinely different and route differently:
   UNRESOLVED_AUTHORITY incompatible claims whose authorities can't be ordered
   INSUFFICIENT_EVIDENCE no applicable claim for this entity/attribute
   AMBIGUOUS_SCOPE      the entity term resolves to multiple concepts
+  INDETERMINATE        the solver ran out of time budget before deciding
 
-Abstention (the last four) is a first-class result. A confidently wrong answer
+Abstention (the last five) is a first-class result. A confidently wrong answer
 is the one failure this system exists to avoid.
 """
 from __future__ import annotations
@@ -33,6 +34,7 @@ class Outcome(Enum):
     UNRESOLVED_AUTHORITY = "unresolved_authority"
     INSUFFICIENT_EVIDENCE = "insufficient_evidence"
     AMBIGUOUS_SCOPE = "ambiguous_scope"
+    INDETERMINATE = "indeterminate"
 
 
 @dataclass
@@ -98,7 +100,8 @@ def _exclusion_reason(claim: Claim, context: dict[str, str]) -> str:
 
 def decide(kb: KnowledgeBase, entity: str, attribute: str,
            context: dict[str, str] | None = None,
-           as_of_valid: date | None = None, as_of_tx: date | None = None) -> Decision:
+           as_of_valid: date | None = None, as_of_tx: date | None = None,
+           timeout_ms: int = 0) -> Decision:
     context = context or {}
     as_of_valid = as_of_valid or date.today()
     as_of_tx = as_of_tx or date.today()
@@ -128,7 +131,13 @@ def decide(kb: KnowledgeBase, entity: str, attribute: str,
         return base
 
     base.applicable_ids = [c.claim_id for c in applicable]
-    result = constraints.check(applicable)
+    result = constraints.check(applicable, timeout_ms)
+
+    if result.indeterminate:
+        base.outcome = Outcome.INDETERMINATE
+        base.reasoning = ("the consistency solver did not finish within its time budget; "
+                          f"{result.reason} -- retry with a narrower scope or a larger budget")
+        return base
 
     if result.consistent:
         conditional = any(c.is_conditional for c in applicable)
@@ -142,11 +151,12 @@ def decide(kb: KnowledgeBase, entity: str, attribute: str,
         return base
 
     # inconsistent: try to break it with authority
-    return _resolve_conflict(kb, base, applicable, result, context)
+    return _resolve_conflict(kb, base, applicable, result, context, timeout_ms)
 
 
 def _resolve_conflict(kb: KnowledgeBase, base: Decision, applicable: list[Claim],
-                      result: constraints.ConsistencyResult, context: dict[str, str]) -> Decision:
+                      result: constraints.ConsistencyResult, context: dict[str, str],
+                      timeout_ms: int = 0) -> Decision:
     base.conflicting_ids = result.conflicting
 
     # drop any claim strictly dominated by another applicable claim's authority
@@ -162,7 +172,13 @@ def _resolve_conflict(kb: KnowledgeBase, base: Decision, applicable: list[Claim]
             survivors.append(c)
 
     if defeated:
-        survivor_result = constraints.check(survivors)
+        survivor_result = constraints.check(survivors, timeout_ms)
+        if survivor_result.indeterminate:
+            base.outcome = Outcome.INDETERMINATE
+            base.defeated = defeated
+            base.reasoning = ("after defeating lower-authority claims the solver did not finish "
+                              f"within its budget; {survivor_result.reason}")
+            return base
         if survivor_result.consistent:
             conditional = any(c.is_conditional for c in survivors)
             base.outcome = Outcome.CONDITIONALLY_VALID if conditional else Outcome.VERIFIED

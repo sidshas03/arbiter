@@ -12,7 +12,9 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+from . import metrics
 from .authority import AuthorityGraph
+from .config import Config
 from .decide import Decision, Outcome, decide
 from .dsl import Program, parse
 from .grs_import import load_grs_csv
@@ -60,12 +62,17 @@ class ComplianceIncident:
 
 
 class Engine:
-    def __init__(self, kb: KnowledgeBase):
+    def __init__(self, kb: KnowledgeBase, config: Config | None = None):
         self.kb = kb
+        self.config = config or Config()
 
     def ask(self, entity: str, attribute: str, context: dict[str, str] | None = None,
             as_of_valid: date | None = None, as_of_tx: date | None = None) -> Decision:
-        return decide(self.kb, entity, attribute, context, as_of_valid, as_of_tx)
+        with metrics.DECISION_SECONDS.time():
+            d = decide(self.kb, entity, attribute, context, as_of_valid, as_of_tx,
+                       timeout_ms=self.config.solver_timeout_ms)
+        metrics.DECISIONS.inc(outcome=d.outcome.value)
+        return d
 
     def prove(self, *args, **kwargs) -> tuple[Decision, Proof]:
         d = self.ask(*args, **kwargs)

@@ -8,6 +8,12 @@ not value inequality, gets this right in general.
 
 On a conflict we return the minimal conflicting subset (Z3 unsat core), so the
 report blames the actual incompatible pair, not every claim in scope.
+
+Three things can come back from Z3, not two. sat and unsat are answers; unknown
+means the solver hit its time budget without deciding. We surface that as a
+third ConsistencyResult state (`indeterminate`) rather than guessing or hanging
+-- it routes to an INDETERMINATE decision, which is an honest "ask again with a
+smaller scope or a bigger budget", not a silent "consistent".
 """
 from __future__ import annotations
 
@@ -15,6 +21,7 @@ from dataclasses import dataclass, field
 
 import z3
 
+from . import metrics
 from .ir import Claim, Op
 
 _NUMERIC_DIMS = {"duration", "rate", "money", "count"}
@@ -32,6 +39,9 @@ class ConsistencyResult:
     upper_strict: bool = False
     pinned_symbol: str | None = None                       # categorical answer
     binding: list[str] = field(default_factory=list)       # claims that set the active bound
+    # the solver ran out of time before deciding; neither proven nor refuted
+    indeterminate: bool = False
+    reason: str = ""
 
 
 def _numeric_expr(v, c: Claim):
@@ -42,16 +52,35 @@ def _numeric_expr(v, c: Claim):
     }[c.op]
 
 
-def _check_numeric(claims: list[Claim], dimension: str) -> ConsistencyResult:
-    v = z3.Real("v")
+def _new_solver(timeout_ms: int) -> z3.Solver:
     s = z3.Solver()
+    if timeout_ms > 0:
+        # Z3 reads the per-check budget in milliseconds; on expiry check()
+        # returns z3.unknown rather than blocking.
+        s.set("timeout", timeout_ms)
+    return s
+
+
+def _indeterminate(dimension: str, timeout_ms: int) -> ConsistencyResult:
+    metrics.SOLVER_TIMEOUTS.inc(dimension=dimension)
+    return ConsistencyResult(
+        False, dimension, indeterminate=True,
+        reason=f"solver returned unknown within {timeout_ms}ms budget")
+
+
+def _check_numeric(claims: list[Claim], dimension: str, timeout_ms: int) -> ConsistencyResult:
+    v = z3.Real("v")
+    s = _new_solver(timeout_ms)
     track = {}
     for c in claims:
         lit = z3.Bool(f"sel_{c.claim_id}")
         track[lit] = c.claim_id
         s.assert_and_track(_numeric_expr(v, c), lit)
 
-    if s.check() == z3.unsat:
+    status = s.check()
+    if status == z3.unknown:
+        return _indeterminate(dimension, timeout_ms)
+    if status == z3.unsat:
         core_ids = sorted(track[lit] for lit in s.unsat_core())
         return ConsistencyResult(False, dimension, conflicting=core_ids)
 
@@ -61,21 +90,23 @@ def _check_numeric(claims: list[Claim], dimension: str) -> ConsistencyResult:
 
     res = ConsistencyResult(True, dimension)
     if uppers:
-        b, c, strict = min(uppers, key=lambda t: t[0])
+        # tie-break on strictness: at equal values '< x' binds tighter than
+        # '<= x', so the reported bound excludes the endpoint x really excludes.
+        b, c, strict = min(uppers, key=lambda t: (t[0], 0 if t[2] else 1))
         res.upper, res.upper_strict = b, strict
         res.binding.append(c.claim_id)
     if lowers:
-        b, c, strict = max(lowers, key=lambda t: t[0])
+        b, c, strict = max(lowers, key=lambda t: (t[0], 1 if t[2] else 0))
         res.lower, res.lower_strict = b, strict
         res.binding.append(c.claim_id)
     return res
 
 
-def _check_categorical(claims: list[Claim]) -> ConsistencyResult:
+def _check_categorical(claims: list[Claim], timeout_ms: int) -> ConsistencyResult:
     symbols = sorted({c.value.symbol for c in claims})
     code = {sym: i for i, sym in enumerate(symbols)}
     v = z3.Int("v")
-    s = z3.Solver()
+    s = _new_solver(timeout_ms)
     s.add(v >= 0, v < len(symbols))
     track = {}
     for c in claims:
@@ -84,7 +115,10 @@ def _check_categorical(claims: list[Claim]) -> ConsistencyResult:
         expr = v == code[c.value.symbol] if c.op == Op.EQ else v != code[c.value.symbol]
         s.assert_and_track(expr, lit)
 
-    if s.check() == z3.unsat:
+    status = s.check()
+    if status == z3.unknown:
+        return _indeterminate("category", timeout_ms)
+    if status == z3.unsat:
         core_ids = sorted(track[lit] for lit in s.unsat_core())
         return ConsistencyResult(False, "category", conflicting=core_ids)
 
@@ -101,7 +135,13 @@ def _check_categorical(claims: list[Claim]) -> ConsistencyResult:
     return res
 
 
-def check(claims: list[Claim]) -> ConsistencyResult:
+def check(claims: list[Claim], timeout_ms: int = 0) -> ConsistencyResult:
+    """Decide whether `claims` can hold together.
+
+    timeout_ms is the per-call Z3 budget; 0 means unbounded (the default keeps
+    unit tests deterministic). A positive budget is what production passes, via
+    Config.solver_timeout_ms.
+    """
     if not claims:
         return ConsistencyResult(True, "empty")
     dims = {c.dimension for c in claims}
@@ -110,6 +150,8 @@ def check(claims: list[Claim]) -> ConsistencyResult:
         # error in the corpus; call it a contradiction rather than guess.
         return ConsistencyResult(False, "mixed", conflicting=sorted(c.claim_id for c in claims))
     dim = next(iter(dims))
-    if dim == "category":
-        return _check_categorical(claims)
-    return _check_numeric(claims, dim)
+    metrics.SOLVER_CHECKS.inc(dimension=dim)
+    with metrics.SOLVER_SECONDS.time(dimension=dim):
+        if dim == "category":
+            return _check_categorical(claims, timeout_ms)
+        return _check_numeric(claims, dim, timeout_ms)

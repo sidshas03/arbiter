@@ -24,6 +24,7 @@ import re
 from pathlib import Path
 
 from .dsl import Program
+from .errors import ParseError
 from .ir import BiTemporal, Claim, Op, Quantity
 
 _NON_ALNUM = re.compile(r"[^a-z0-9]+")
@@ -53,7 +54,7 @@ def load_grs_csv(path: str | Path) -> Program:
     text = path.read_text(encoding="latin-1")
     reader = csv.DictReader(text.splitlines())
     if not reader.fieldnames:
-        raise ValueError(f"empty GRS CSV: {path}")
+        raise ParseError(f"empty GRS CSV: {path}")
 
     # Transmittal 37 ships with a blank header on the GRS-ID column.
     id_key = reader.fieldnames[0]
@@ -97,5 +98,5 @@ def load_grs_csv(path: str | Path) -> Program:
         ))
 
     if not claims:
-        raise ValueError(f"no machine-implementable retention rows in {path}")
+        raise ParseError(f"no machine-implementable retention rows in {path}")
     return Program(claims=claims, concepts=concepts, overrides=[])
