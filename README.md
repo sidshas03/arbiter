@@ -1,79 +1,74 @@
 # Arbiter
 
-Policy documents contradict each other all the time. Retention says 90 days in one place, 30 days in another, and nobody notices until an audit blows up. Arbiter catches these before they become a problem.
+Policy documents disagree with each other, and usually nobody finds out until an audit. One schedule says keep the data for 90 days, another says delete it in 30, a third one is silent, and the three were written by different teams in different years. Arbiter is a small engine that reads such rules, works out whether they can all hold at once, and answers retention-type questions only when the rules actually justify an answer. When they don't, it says so and tells you which rules are fighting.
 
-It parses policy claims into typed rules, checks them against each other using an SMT solver (Z3), and tells you whether they can coexist or not. When they can't, it tells you exactly which two are fighting and why — not just "something is wrong somewhere."
+The important design choice is that it is allowed to refuse. Most systems in this space will hand back a number and a confidence score no matter what you feed them. For a compliance decision that is the wrong default. A confidently wrong answer is the one outcome this project exists to avoid, so "I cannot answer this cleanly" is a first-class result here, not an error.
 
-## What it does
+## The core idea
 
-- **DSL for policy rules** — write claims like `retention_window of customer_data <= 90 days` with authority, validity windows, conditions, exceptions. Compiles to a typed IR via Lark.
-- **Z3 consistency checking** — two upper bounds on the same thing aren't a contradiction (any value under the tighter one satisfies both). A lower bound above an upper bound is. The solver gets this right; string comparison doesn't.
-- **Authority resolution** — when claims conflict, higher-authority sources defeat lower ones. Authority is context-dependent (EU compliance overrides global ops *inside the EU*, not everywhere). Incomparable authorities aren't forced into a ranking — that gets escalated.
-- **Bitemporal knowledge store** — valid time (when was this rule in effect?) and transaction time (when did we learn about it?) are tracked separately. Corrections don't erase history. You can always ask what we believed at any point.
-- **Proof-carrying decisions** — every answer ships with the evidence hashes and snapshot fingerprint that produced it. Re-verify later, detect tampering or drift.
-- **Web demo** — `arbiter serve` starts a FastAPI app. Point it at the NARA General Records Schedules and ask questions, see proofs verified, watch tamper detection work.
+You write policy claims in a small DSL. Something like:
 
-## Quick start
+```
+retention_window of customer_data <= 90 days
+```
+
+Each claim carries its authority (who said it), its validity window (from when, till when), and optional conditions and exceptions. Arbiter parses this into a typed intermediate form and then does three things with it.
+
+First, it checks consistency with an SMT solver (Z3), not with string or value comparison. This matters more than it looks. Two upper bounds on the same quantity are not a contradiction — any value below the tighter one satisfies both. A lower bound sitting above an upper bound *is* a contradiction. A `max()` or a naive comparison gets this wrong in both directions; the solver gets it right, and when a set is unsatisfiable it pulls out the minimal subset of claims that caused it. So you get "R1 and R4 cannot both hold", not "something somewhere is off".
+
+Second, when claims genuinely conflict, it tries to resolve them by authority. Authority is context-dependent, which is the whole point. An EU rule overrides the global operations rule *inside the EU*, not everywhere. If two authorities cannot be ordered in the given context, Arbiter does not invent a ranking to force an answer — it escalates.
+
+Third, every answer it does give comes with a proof: the hashes of the evidence claims and a fingerprint of the in-force snapshot that produced the decision. You can re-verify that proof later. If someone edits the underlying rules, the proof stops matching, and you can see it.
+
+## What you get back
+
+A decision is one of seven typed outcomes, not a float:
+
+- **VERIFIED** — the applicable claims are consistent and the answer is pinned unconditionally.
+- **CONDITIONALLY_VALID** — consistent, but only under the context conditions you supplied.
+- **CONTRADICTION** — same-authority claims that cannot all be true.
+- **UNRESOLVED_AUTHORITY** — the claims conflict and their authorities cannot be ordered in this context. Escalate to a human.
+- **INSUFFICIENT_EVIDENCE** — no claim is both in force and applicable here.
+- **AMBIGUOUS_SCOPE** — the term you asked about maps to more than one concept, so comparing them would be guessing.
+- **INDETERMINATE** — the solver hit its time budget and did not decide.
+
+The last five are refusals. The CLI exits with code 2 on any of them, so a pipeline can gate on "no reliable answer" without parsing the text.
+
+## Seeing it work
+
+The quickest way to get the feel of it is the web demo, which loads a real public dataset — the NARA General Records Schedules (the machine-implementable CSV, 189 claims).
 
 ```bash
-git clone <repo-url> && cd arbiter
-make setup    # creates .venv, installs everything
-make test     # runs the test suite
+make setup     # creates .venv and installs the lot
+make serve     # then open http://localhost:8000
 ```
 
-To run the web demo:
+Ask "what is the retention_window of GRS 3.2.020" and you get `VERIFIED, >= 3 years`, bound to a specific claim, with a proof you can re-verify from the UI. There is a "tamper and re-verify" button that lowers the binding claim's floor in a throwaway copy and re-checks — the snapshot hash changes and the proof fails, which is the behaviour you want.
+
+The genuinely interesting cases are the conflicts, and those live in `src/arbiter/data/regulations.arb` — real rules from PCI DSS, GDPR, SOX and HIPAA, which actually contradict each other. Run the same question three ways:
 
 ```bash
-make serve
-# open http://localhost:8000
+# PCI says keep payment logs >= 365 days, the DPO's GDPR policy says delete in <= 90.
+# No rule orders these two authorities here, so the engine refuses:
+arbiter --kb src/arbiter/data/regulations.arb ask \
+  --entity payment_audit_logs --attribute retention_window \
+  --context jurisdiction=EU --context processes_card_data=yes
+# -> UNRESOLVED_AUTHORITY, abstained
+
+# Same question, but now legal basis is established. GDPR Art. 17(3)(b) exempts
+# erasure when retention is a legal obligation, so PCI defeats the DPO cap:
+arbiter --kb src/arbiter/data/regulations.arb ask \
+  --entity payment_audit_logs --attribute retention_window \
+  --context jurisdiction=EU --context processes_card_data=yes \
+  --context basis=legal_obligation
+# -> CONDITIONALLY_VALID, >= 1 year  (DPO_LOGS_90 defeated by PCI_10_5_1)
 ```
 
-## Project layout
+Same question, opposite behaviour, and the difference is one piece of context. That is the thing most rules engines cannot express.
 
-```
-src/arbiter/
-  core/           # the v2 engine — DSL, IR, Z3 solver, authority, bitemporal store
-    dsl.py        # Lark grammar + compiler
-    ir.py         # typed intermediate representation (Claim, Condition, BiTemporal)
-    constraints.py # Z3 consistency checks with unsat core extraction
-    decide.py     # decision engine — 7 outcome types including abstention
-    authority.py  # context-dependent authority graph (NetworkX)
-    store.py      # bitemporal knowledge base with retroactive corrections
-    proof.py      # proof-carrying decisions, verification
-    tms.py        # truth maintenance — invalidate only affected decisions on change
-    counterfactual.py # what-if analysis over hypothetical edits
-    grs_import.py # NARA General Records Schedules CSV importer
-    engine.py     # orchestration layer
-    cli.py        # CLI entry point (ask/serve/apikey/...)
-    config.py     # runtime config from ARBITER_* env
-    auth.py       # API-key store + token-bucket rate limiter (stdlib)
-    metrics.py    # dependency-free Prometheus-text registry
-    persistence.py # durable append-only journal (SQLite) + open_kb backend seam
-    pg.py         # optional PostgreSQL backend (multi-process writers)
-  web/            # FastAPI demo (optional, install with pip install '.[web]')
-    app.py        # /api/ask, /api/verify, /api/health, /api/metrics; API-key gate
-    static/       # single-page UI
-```
+## Writing your own rules
 
-The top-level `src/arbiter/*.py` files are the v1 approach (regex extraction + TF-IDF retrieval). They're kept for reference but not used by the current engine. The entry point is `arbiter.core.cli:main`.
-
-## Why abstention matters
-
-Most systems return a confidence number and let the caller decide. Arbiter returns a typed outcome:
-
-- **VERIFIED** — claims are consistent, answer is pinned
-- **CONDITIONALLY_VALID** — consistent under the stated context conditions
-- **CONTRADICTION** — same-authority claims that can't all be true
-- **UNRESOLVED_AUTHORITY** — conflicting claims whose authorities can't be ordered in this context
-- **INSUFFICIENT_EVIDENCE** — no applicable claim found
-- **AMBIGUOUS_SCOPE** — the entity term maps to multiple concepts
-- **INDETERMINATE** — the solver hit its time budget without deciding
-
-The last five are refusals. A wrong answer is the one failure this system exists to prevent.
-
-## Running with real data
-
-The web demo defaults to the NARA GRS (machine-implementable CSV, Transmittal 37). You can also write your own rules in `.arb` files:
+A `.arb` file is just concepts, authorities and claims:
 
 ```
 concept customer_data aka consumer_records, personal_information ;
@@ -89,34 +84,77 @@ claim R2: retention_window of customer_data <= 30 days
     when jurisdiction = EU ;
 ```
 
-## Running as a service
+`aka` gives a concept its synonyms, so a question about "consumer records" resolves to the same concept as "customer_data". If a term maps to two different concepts, you get AMBIGUOUS_SCOPE rather than a silent pick.
 
-`arbiter serve` is a demo by default (in-memory, open). For a real deployment it
-takes durable storage, API-key auth, and a per-caller rate limit — all via env
-vars or flags:
+## The CLI
 
-```bash
-# durable + authenticated, 120 requests/min per caller
-arbiter serve --db ./arbiter.db --require-auth --rate-limit 120
-arbiter apikey --auth-db ./arbiter-auth.db create --name ops   # prints the token once
+```
+arbiter ask      --entity E --attribute A [--context k=v]... [--as-of DATE]
+arbiter prove    --entity E --attribute A [--out proof.json] ...
+arbiter verify   proof.json [--kb FILE]
+arbiter check    --entity E --attribute A --observed "30 days" [--context k=v]...
+arbiter simulate --remove ID | --add 'claim ...;' ... --ask E A
+arbiter compile  [--kb FILE]
+arbiter serve    [--db ...] [--require-auth] [--rate-limit N]
+arbiter apikey   create|list|revoke ...
 ```
 
-Or with Docker (durable volume, auth on, container healthcheck):
+`--kb` is global and comes before the subcommand. `check` is handy in scripts — you give it an observed value and it tells you whether that value is consistent with the rules. `simulate` runs a what-if over hypothetical edits without touching the real store.
+
+## Running it as a service
+
+`arbiter serve` on its own is a demo: in-memory, no auth, open to anyone who can reach the port. For anything beyond a laptop you turn on durable storage, API-key auth and a per-caller rate limit, either through flags or `ARBITER_*` env vars.
+
+```bash
+# durable store, auth on, 120 requests/min per caller
+arbiter serve --db ./arbiter.db --require-auth --rate-limit 120
+
+# mint a key (the token is printed exactly once, only its hash is stored)
+arbiter apikey --auth-db ./arbiter-auth.db create --name ops
+```
+
+Or just bring up the Docker setup, which runs with a durable volume, auth on and a container healthcheck:
 
 ```bash
 docker compose up -d --build
 ```
 
-- **Durable, append-only journal** — SQLite by default; set `ARBITER_DATABASE_URL`
-  for the Postgres backend (multiple writer processes).
-- **Observability** — `/api/health` (liveness) and `/api/metrics` (Prometheus text:
-  decision counts/latency, solver checks/timeouts, journal writes).
-- **Safe under load** — the solver is serialized (Z3 isn't thread-safe); scale with
-  worker processes. `python scripts/loadtest.py -n 500 -c 16` reports throughput and
-  p50/p95/p99 and can gate CI with `--slo-ms`.
+A few operational notes that are worth knowing up front:
 
-The operator runbook — config reference, key lifecycle, backup/restore, scaling
-envelope — is in [docs/DEPLOY.md](docs/DEPLOY.md).
+- **Storage.** SQLite append-only journal by default. Set `ARBITER_DATABASE_URL` to use the Postgres backend instead, which allows multiple writer processes. The store is append-only — a correction closes the old record's transaction window and writes a new version, so you never lose what was believed earlier.
+- **Observability.** `/api/health` for liveness and `/api/metrics` for Prometheus-text metrics (decision counts and latency, solver checks and timeouts, journal writes). The metrics registry is written by hand against the stdlib, no client library pulled in.
+- **Concurrency.** This one bit me, so read it before you scale. Z3's default context is not thread-safe, and FastAPI runs sync endpoints on a threadpool. Under a concurrent load test the interpreter did not just error, it crashed outright (`_PyThreadState_Attach`). The fix is a single process-wide lock that serialises all solver access; you scale out with worker processes, not threads. After that fix the same load test went from 400 of 400 requests failing to 400 of 400 passing, around 195 ms p50. `python scripts/loadtest.py -n 500 -c 16` reproduces the measurement and can gate CI with `--slo-ms`.
+
+The full operator runbook — config reference, key lifecycle, backup and restore, the scaling envelope — is in [docs/DEPLOY.md](docs/DEPLOY.md).
+
+## Layout
+
+```
+src/arbiter/
+  core/              # the engine
+    dsl.py           # Lark grammar + compiler to IR
+    ir.py            # typed IR: Claim, Condition, BiTemporal
+    constraints.py   # Z3 consistency checks, unsat-core extraction, the solver lock
+    decide.py        # the decision engine and the seven outcomes
+    authority.py     # context-dependent authority graph (NetworkX)
+    store.py         # bitemporal knowledge base with retroactive corrections
+    proof.py         # proof-carrying decisions and verification
+    tms.py           # truth maintenance: invalidate only the decisions a change affects
+    counterfactual.py# what-if over hypothetical edits
+    grs_import.py    # NARA GRS CSV importer
+    engine.py        # orchestration
+    cli.py           # CLI entry point
+    config.py        # runtime config from ARBITER_* env
+    auth.py          # API-key store + token-bucket rate limiter (stdlib)
+    metrics.py       # Prometheus-text registry, no deps
+    persistence.py   # durable journal (SQLite) + the open_kb backend seam
+    pg.py            # optional Postgres backend
+  web/               # FastAPI demo, install with '.[web]'
+    app.py           # /api/ask, /api/verify, /api/health, /api/metrics + the auth gate
+    static/          # single-page UI
+```
+
+The `src/arbiter/*.py` files at the top level are an older v1 approach (regex extraction plus TF-IDF retrieval). They are kept for reference and are not used by the current engine. The real entry point is `arbiter.core.cli:main`.
 
 ## Tests
 
@@ -124,13 +162,21 @@ envelope — is in [docs/DEPLOY.md](docs/DEPLOY.md).
 make test
 ```
 
-Covers: DSL parsing and error cases, Z3 constraint checking (compatible maxima, genuine contradictions, unsat core minimality), decision engine (all 7 outcomes), bitemporal corrections, authority resolution, proof verification, GRS import. Plus the operational surface: API-key auth and rate limiting, Z3 concurrency safety, the storage-backend contract, durable persistence round-trips, property-based solver/bitemporal invariants, and the HTTP API.
+The suite covers the engine properly: DSL parsing and its error cases, Z3 checking (compatible maxima, real contradictions, minimality of the unsat core), all seven decision outcomes, bitemporal corrections, authority resolution, proof verification and the GRS import. It also covers the operational surface — API-key auth and rate limiting, the Z3 concurrency fix, the storage-backend contract, durable round-trips, property-based invariants over the solver and the bitemporal store, and the HTTP API. The Postgres backend has its own tests, gated on `ARBITER_TEST_DATABASE_URL`; they skip when no test database is configured.
 
-## Tech
+## Honest limitations
+
+So you know what this is and isn't:
+
+- The datasets are demo-scale — 189 GRS claims and a hand-written conflict file. The engine is correct on these; it has not been run against a hundred-thousand-claim corpus.
+- Because the solver is serialised per process, raw throughput per process is bounded by Z3. That is a deliberate trade for correctness under concurrency, but it is a ceiling you should know about.
+- The Postgres multi-writer backend is written and type-checks clean, but it has only been exercised in CI, not under a real production load.
+
+## Stack
 
 - Python 3.11+
 - Z3 for constraint solving
-- Lark for DSL parsing
-- NetworkX for authority graphs
-- FastAPI + Uvicorn for the web demo (optional)
+- Lark for the DSL
+- NetworkX for the authority graph
+- FastAPI + Uvicorn for the web demo (optional, `.[web]`)
 - PostgreSQL via psycopg for the multi-writer backend (optional, `.[postgres]`)
