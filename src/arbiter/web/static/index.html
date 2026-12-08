@@ -43,6 +43,7 @@
   .dot.verified, .dot.conditionally_valid { background: var(--ok); }
   .dot.contradiction { background: var(--bad); }
   .dot.unresolved_authority, .dot.ambiguous_scope { background: var(--warn); }
+  .dot.insufficient_evidence, .dot.indeterminate { background: var(--warn); }
   .answer { font-size: 30px; font-weight: 500; letter-spacing: -.01em; margin: 12px 0 4px; font-family: var(--mono); }
   .answer.none { color: var(--faint); font-weight: 400; font-size: 22px; }
   .reason { color: var(--muted); max-width: 680px; }
@@ -65,6 +66,11 @@
   aside .kb .row .m { color: var(--faint); font-size: 10.5px; display: block; }
   .err { color: var(--bad); font-family: var(--mono); font-size: 13px; padding-top: 20px; }
   .more { color: var(--faint); font-size: 12px; margin-top: 8px; font-family: var(--mono); }
+  .keybar { display: flex; align-items: center; gap: 14px; margin-top: 12px; flex-wrap: wrap; }
+  .keybar input { font: inherit; font-family: var(--mono); font-size: 12px; color: var(--ink);
+    border: none; border-bottom: 1px solid var(--line); background: transparent; padding: 3px 2px; width: 340px; max-width: 60%; }
+  .keybar input:focus { outline: none; border-bottom-color: var(--accent); }
+  .status { font-family: var(--mono); font-size: 11px; color: var(--faint); letter-spacing: .04em; }
 </style>
 </head>
 <body>
@@ -72,6 +78,11 @@
   <header>
     <div class="title">arbiter</div>
     <div class="sub">Retention decisions over the <a id="ds_link" href="#" target="_blank" rel="noopener">NARA General Records Schedules</a> CSV (real public dataset). Answers only when the schedule justifies one.</div>
+    <div class="keybar">
+      <input id="apikey" type="password" autocomplete="off" spellcheck="false"
+             placeholder="API key — only if this server requires auth" />
+      <span id="status" class="status"></span>
+    </div>
   </header>
   <div class="cols">
     <section>
@@ -97,6 +108,16 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
 const stmt = (c) => esc((c.statement || "").replace(c.id + ": ", ""));
+const authHeaders = () => {
+  const h = { "Content-Type": "application/json" };
+  const k = (($("apikey") && $("apikey").value) || "").trim();
+  if (k) h["Authorization"] = "Bearer " + k;
+  return h;
+};
+const apiError = async (r) => {
+  const j = await r.json().catch(() => ({}));
+  return (j.error && j.error.message) || j.detail || r.statusText;
+};
 
 let LAST_PROOF = null;
 let LAST_DECISION = null;
@@ -137,8 +158,8 @@ async function ask() {
     as_of_valid: $("as_of").value || null,
   };
   try {
-    const r = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
+    const r = await fetch("/api/ask", { method: "POST", headers: authHeaders(), body: JSON.stringify(body) });
+    if (!r.ok) throw new Error(await apiError(r));
     const d = await r.json();
     LAST_PROOF = d.proof; LAST_DECISION = d;
     render(d);
@@ -197,15 +218,30 @@ async function verify(tamper) {
   out.textContent = "…"; out.className = "vout";
   const edits = tamper ? [tamperEdit()].filter(Boolean) : [];
   if (tamper && !edits.length) { out.textContent = "fail — could not build tamper edit"; out.className = "vout fail"; return; }
-  const r = await fetch("/api/verify", { method: "POST", headers: { "Content-Type": "application/json" },
+  const r = await fetch("/api/verify", { method: "POST", headers: authHeaders(),
     body: JSON.stringify({ proof: LAST_PROOF, edits }) });
   const v = await r.json();
   out.className = "vout " + (v.ok ? "pass" : "fail");
   out.textContent = (v.ok ? "pass — " : "fail — ") + v.message;
 }
 
+async function loadHealth() {
+  try {
+    const h = await (await fetch("/api/health")).json();
+    const bits = [h.durable ? "durable" : "in-memory", h.claims + " claims"];
+    if (h.schema_version) bits.push("schema v" + h.schema_version);
+    $("status").textContent = bits.join(" \u00b7 ");
+  } catch (e) { /* health is best-effort in the UI */ }
+}
+
 $("ask").onclick = ask;
+const keyEl = $("apikey");
+if (keyEl) {
+  keyEl.value = localStorage.getItem("arbiter_key") || "";
+  keyEl.addEventListener("change", () => localStorage.setItem("arbiter_key", keyEl.value.trim()));
+}
 loadKB();
+loadHealth();
 </script>
 </body>
 </html>
