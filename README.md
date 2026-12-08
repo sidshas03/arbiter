@@ -43,6 +43,18 @@ make setup     # creates .venv and installs the lot
 make serve     # then open http://localhost:8000
 ```
 
+Ask a question and you get the answer, the claim it rests on, and a proof you can re-check:
+
+![A VERIFIED decision with its binding claim and proof](docs/screenshots/01-verified-decision.jpg)
+
+The proof is the point. Hit "verify" and the decision reproduces against the recorded snapshot:
+
+![The proof verifying against the live snapshot](docs/screenshots/02-proof-verified.jpg)
+
+Now hit "tamper & re-verify" — it edits the binding claim's floor in a throwaway copy and re-checks. The snapshot hash changes and the proof fails, which is exactly what should happen:
+
+![Tamper detected: the snapshot hash changed and the proof fails](docs/screenshots/03-tamper-detected.jpg)
+
 Ask "what is the retention_window of GRS 3.2.020" and you get `VERIFIED, >= 3 years`, bound to a specific claim, with a proof you can re-verify from the UI. There is a "tamper and re-verify" button that lowers the binding claim's floor in a throwaway copy and re-checks — the snapshot hash changes and the proof fails, which is the behaviour you want.
 
 The genuinely interesting cases are the conflicts, and those live in `src/arbiter/data/regulations.arb` — real rules from PCI DSS, GDPR, SOX and HIPAA, which actually contradict each other. Run the same question three ways:
