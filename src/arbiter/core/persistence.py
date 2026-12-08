@@ -25,6 +25,7 @@ import sqlite3
 import threading
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import Protocol, runtime_checkable
 
 from . import metrics
 from .authority import AuthorityGraph
@@ -127,6 +128,26 @@ def _row_to_claim(row: sqlite3.Row) -> Claim:
 
 def _now() -> str:
     return datetime.now(UTC).isoformat()
+
+
+@runtime_checkable
+class StorageBackend(Protocol):
+    """What a durable backend must provide to back a KnowledgeBase.
+
+    ClaimJournal (SQLite, below) is the reference implementation and the
+    default. PostgresJournal in arbiter.core.pg implements the same contract
+    for multi-process / multi-writer deployments. open_kb depends only on
+    this surface, so adding a backend never touches the engine or the API.
+    """
+
+    SCHEMA_VERSION: int
+
+    def is_empty(self) -> bool: ...
+    def seed(self, kb: KnowledgeBase) -> None: ...
+    def hydrate(self) -> KnowledgeBase: ...
+    def on_add(self, claim: Claim) -> None: ...
+    def on_correct(self, old_id: str, tx_to: date, new_claim: Claim) -> None: ...
+    def close(self) -> None: ...
 
 
 class ClaimJournal:
@@ -250,10 +271,15 @@ def open_kb(config, source_path: str | Path) -> KnowledgeBase:
     """
     from .engine import load  # local import avoids an engine<->persistence cycle
 
-    if config.db_path is None:
+    journal: StorageBackend
+    if config.database_url:
+        from .pg import PostgresJournal  # optional dependency, imported lazily
+        journal = PostgresJournal(config.database_url)
+    elif config.db_path is not None:
+        journal = ClaimJournal(config.db_path)
+    else:
         return load(source_path)
 
-    journal = ClaimJournal(config.db_path)
     if journal.is_empty():
         kb = load(source_path)
         journal.seed(kb)

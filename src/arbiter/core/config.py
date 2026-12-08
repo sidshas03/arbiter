@@ -39,6 +39,10 @@ class Config:
     # is the right default for tests and the read-only demo. A deployment sets
     # ARBITER_DB_PATH (the Docker image does) to get a durable system of record.
     db_path: Path | None = None
+    # A networked database URL (e.g. postgresql://user:pw@host/db). When set
+    # it replaces db_path as the system of record (see arbiter.core.pg) and
+    # enables multi-process writers. Mutually exclusive with db_path.
+    database_url: str | None = None
     # API request ceilings -- caps on attacker-controlled input size.
     max_request_edits: int = 256
     max_dsl_bytes: int = 64 * 1024
@@ -86,6 +90,7 @@ class Config:
             solver_timeout_ms=_int("SOLVER_TIMEOUT_MS", cls.solver_timeout_ms),
             max_claims_per_check=_int("MAX_CLAIMS_PER_CHECK", cls.max_claims_per_check),
             db_path=_path("DB_PATH"),
+            database_url=src.get(_PREFIX + "DATABASE_URL"),
             max_request_edits=_int("MAX_REQUEST_EDITS", cls.max_request_edits),
             max_dsl_bytes=_int("MAX_DSL_BYTES", cls.max_dsl_bytes),
             log_level=src.get(_PREFIX + "LOG_LEVEL", cls.log_level).upper(),
@@ -116,6 +121,8 @@ class Config:
             raise ConfigError(f"log_level {self.log_level!r} not in {sorted(_LOG_LEVELS)}")
         if self.rate_limit_rpm < 0:
             raise ConfigError(f"rate_limit_rpm must be >= 0, got {self.rate_limit_rpm}")
+        if self.database_url and self.db_path is not None:
+            raise ConfigError("set either db_path or database_url, not both")
         if self.require_auth and self.resolved_auth_db_path() is None:
             raise ConfigError("require_auth is set but no auth_db_path/db_path is configured")
         return self
