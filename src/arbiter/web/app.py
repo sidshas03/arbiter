@@ -18,14 +18,17 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
 from ..core import counterfactual as cf
+from ..core import metrics, persistence
+from ..core.config import Config
 from ..core.decide import Decision
 from ..core.dsl import DSLError, parse
-from ..core.engine import Engine, load
+from ..core.engine import Engine
+from ..core.errors import ArbiterError, StorageError
 from ..core.proof import Proof
 from ..core.proof import build as build_proof
 from ..core.proof import verify as verify_proof
@@ -161,14 +164,36 @@ def _with_edits(kb: KnowledgeBase, models: list[EditModel]) -> KnowledgeBase:
 
 # --- app --------------------------------------------------------------------
 
-def create_app(kb_path: str | Path = _DEFAULT_KB) -> FastAPI:
-    base = Engine(load(kb_path))
+def create_app(kb_path: str | Path = _DEFAULT_KB, config: Config | None = None) -> FastAPI:
+    config = config or Config.from_env()
+    logging.basicConfig(level=config.log_level)
+    base = Engine(persistence.open_kb(config, kb_path), config)
     app = FastAPI(title="Arbiter", docs_url="/api/docs", openapi_url="/api/openapi.json")
-    log.info("loaded %d claims from %s", len(base.kb.claims), kb_path)
+    durable = config.db_path is not None
+    log.info("loaded %d claims from %s (durable=%s)", len(base.kb.claims), kb_path, durable)
+
+    @app.exception_handler(ArbiterError)
+    def _arbiter_error(request: Request, exc: ArbiterError) -> JSONResponse:
+        # Author/operator input errors are the client's to fix (400); a storage
+        # failure is ours and may be transient (503). One JSON envelope either way.
+        status = 503 if isinstance(exc, StorageError) else 400
+        code = type(exc).__name__
+        log.warning("%s on %s: %s", code, request.url.path, exc)
+        return JSONResponse(status_code=status,
+                            content={"error": {"code": code, "message": str(exc)}})
 
     @app.get("/api/health")
     def health() -> dict:
-        return {"status": "ok", "claims": len(base.kb.claims)}
+        return {
+            "status": "ok",
+            "claims": len(base.kb.claims),
+            "durable": durable,
+            "schema_version": persistence.ClaimJournal.SCHEMA_VERSION if durable else None,
+        }
+
+    @app.get("/api/metrics", response_class=PlainTextResponse)
+    def metrics_endpoint() -> str:
+        return metrics.REGISTRY.render()
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> str:
@@ -209,9 +234,14 @@ def create_app(kb_path: str | Path = _DEFAULT_KB) -> FastAPI:
 
     @app.post("/api/ask")
     def ask(req: AskModel) -> dict:
+        if len(req.edits) > config.max_request_edits:
+            raise HTTPException(413, f"too many edits: {len(req.edits)} > {config.max_request_edits}")
+        for e in req.edits:
+            if e.dsl and len(e.dsl.encode("utf-8")) > config.max_dsl_bytes:
+                raise HTTPException(413, f"an edit's dsl exceeds {config.max_dsl_bytes} bytes")
         kb = _with_edits(base.kb, req.edits) if req.edits else base.kb
-        d = Engine(kb).ask(req.entity, req.attribute, req.context,
-                           _parse_date(req.as_of_valid), _parse_date(req.as_of_tx))
+        d = Engine(kb, config).ask(req.entity, req.attribute, req.context,
+                                   _parse_date(req.as_of_valid), _parse_date(req.as_of_tx))
         view = _decision_view(kb, d)
         # a proof is only meaningful when there is a concrete decision to pin
         view["proof"] = build_proof(kb, d).to_dict()
