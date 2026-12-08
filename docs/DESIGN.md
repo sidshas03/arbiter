@@ -108,13 +108,14 @@ for property testing a reasoning engine in one example.
 
 ## Known limits (not built, on purpose)
 
-- **No cross-process / distributed writer coordination.** Single writer process.
+- **Cross-process writers need the Postgres backend.** The default SQLite backend is single-writer (in-process locking only). The optional Postgres backend (`ARBITER_DATABASE_URL`) supports multiple writer processes via the database's MVCC and row locking; there is no distributed consensus beyond what Postgres itself provides.
 - **No corpus-scale index.** The in-memory dict is fine for thousands of claims;
   a million would want a real query path. Not built.
-- **No authn/authz on the API.** It assumes a trusted caller behind a gateway.
+- **Auth is API-key + rate-limit only.** Opt-in (`ARBITER_REQUIRE_AUTH`): keys are random tokens stored as SHA-256 hashes, with a per-caller token-bucket limit. There is no OAuth/OIDC, no RBAC, no multi-tenancy, no per-key quotas; for those, front it with a gateway.
 - **Metrics do not persist** across restarts, and there is a schema *version
   guard* but no migration *tooling* yet — a v2 schema needs a migration written.
 - **Solver budget is wall-clock per check**, not a global request budget.
+- **The solver is serialized within a process.** Z3's context is not thread-safe, so consistency checks hold a process-wide lock; one process uses one core for solving. Scale solving with multiple worker processes, each with its own interpreter and Z3 context.
 
 None of these are design flaws; they are scope lines. The reasoning core —
 consistency, bitemporality, defeasible authority, proof verification — is the part
