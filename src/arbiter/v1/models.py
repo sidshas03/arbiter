@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Optional
 
 # Authority tiers. This is the lever that separates "stale" from "genuinely
 # contested." Two current docs that disagree are only a *blocking* conflict when
@@ -60,7 +59,7 @@ class Claim:
     attribute: str
     value_key: tuple
     display: str
-    unit: Optional[str]
+    unit: str | None
     span: tuple[int, int]
     evidence: str
     confidence: float
@@ -100,8 +99,8 @@ class ValueCluster:
 class AttributeResolution:
     attribute: str
     status: str                      # RESOLVED | CONFLICT | PENDING_ONLY | NO_DATA
-    answer: Optional[str]            # None when we refuse to pick
-    answer_confidence: Optional[float]
+    answer: str | None            # None when we refuse to pick
+    answer_confidence: float | None
     reasoning: str
     clusters: list[ValueCluster] = field(default_factory=list)
     flags: list[str] = field(default_factory=list)

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from dataclasses import replace
 from datetime import date
 from importlib.resources import files
 from pathlib import Path
@@ -182,6 +183,22 @@ def _cmd_simulate(args) -> int:
     return 2 if broken else 0
 
 
+def _serve_config(args):
+    """Env config with CLI flags layered on top (flags win when given)."""
+    from .config import Config
+    cfg = Config.from_env()
+    over = {}
+    if getattr(args, "db", None) is not None:
+        over["db_path"] = Path(args.db).expanduser()
+    if getattr(args, "require_auth", False):
+        over["require_auth"] = True
+    if getattr(args, "auth_db", None) is not None:
+        over["auth_db_path"] = Path(args.auth_db).expanduser()
+    if getattr(args, "rate_limit", None) is not None:
+        over["rate_limit_rpm"] = args.rate_limit
+    return replace(cfg, **over).validate() if over else cfg
+
+
 def _cmd_serve(args) -> int:
     try:
         import uvicorn
@@ -190,9 +207,43 @@ def _cmd_serve(args) -> int:
     except ImportError:
         print("the web demo needs the optional extra:  pip install '.[web]'")
         return 1
-    app = create_app(args.kb)
-    print(f"Arbiter demo on http://{args.host}:{args.port}  (kb: {args.kb})")
+    config = _serve_config(args)
+    app = create_app(args.kb, config)
+    mode = "durable" if config.db_path else "in-memory"
+    gate = "auth required" if config.require_auth else "open"
+    rl = f", {config.rate_limit_rpm} rpm" if config.rate_limit_rpm else ""
+    print(f"Arbiter on http://{args.host}:{args.port}  (kb: {args.kb}; {mode}; {gate}{rl})")
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+    return 0
+
+
+def _cmd_apikey(args) -> int:
+    from .auth import AuthStore
+    from .config import Config
+    path = Path(args.auth_db).expanduser() if args.auth_db else Config.from_env().resolved_auth_db_path()
+    if path is None:
+        print("no key store configured: pass --auth-db PATH or set "
+              "ARBITER_AUTH_DB_PATH / ARBITER_DB_PATH")
+        return 1
+    store = AuthStore(path)
+    try:
+        if args.action == "create":
+            token = store.create(args.name)
+            print(f"created key '{args.name}' in {path}")
+            print("this token is shown ONCE -- copy it now:")
+            print(f"  {token}")
+        elif args.action == "list":
+            rows = store.list_keys()
+            if not rows:
+                print("(no keys)")
+            for r in rows:
+                state = "active" if r["active"] else "revoked"
+                print(f"{r['created_at']}  {state:8}  {r['name']}")
+        elif args.action == "revoke":
+            n = store.revoke(args.name)
+            print(f"revoked {n} key(s) named '{args.name}'")
+    finally:
+        store.close()
     return 0
 
 
@@ -238,7 +289,26 @@ def main(argv: list[str] | None = None) -> int:
     sv = sub.add_parser("serve", help="launch the web demo (needs the '.[web]' extra)")
     sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8000)
+    sv.add_argument("--db", default=None,
+                    help="durable claim DB path (overrides ARBITER_DB_PATH)")
+    sv.add_argument("--require-auth", dest="require_auth", action="store_true",
+                    help="require an API key on /api/ask and /api/verify")
+    sv.add_argument("--auth-db", dest="auth_db", default=None,
+                    help="API-key store path (default: beside --db)")
+    sv.add_argument("--rate-limit", dest="rate_limit", type=int, default=None,
+                    metavar="RPM", help="per-caller requests/minute (0 disables)")
     sv.set_defaults(func=_cmd_serve)
+
+    ak = sub.add_parser("apikey", help="manage API keys for the authenticated API")
+    ak.add_argument("--auth-db", dest="auth_db", default=None,
+                    help="key store path (default: ARBITER_AUTH_DB_PATH / beside ARBITER_DB_PATH)")
+    aksub = ak.add_subparsers(dest="action", required=True)
+    akc = aksub.add_parser("create", help="mint a new key (prints the token once)")
+    akc.add_argument("--name", required=True, help="human label for the key")
+    aksub.add_parser("list", help="list keys (never prints tokens)")
+    akr = aksub.add_parser("revoke", help="deactivate every key with this name")
+    akr.add_argument("--name", required=True)
+    ak.set_defaults(func=_cmd_apikey)
 
     ck = sub.add_parser("check", parents=[common_time])
     ck.add_argument("--entity", required=True)

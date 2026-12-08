@@ -22,8 +22,8 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
+from ..core import auth, metrics, persistence
 from ..core import counterfactual as cf
-from ..core import metrics, persistence
 from ..core.config import Config
 from ..core.decide import Decision
 from ..core.dsl import DSLError, parse
@@ -170,6 +170,35 @@ def create_app(kb_path: str | Path = _DEFAULT_KB, config: Config | None = None) 
     base = Engine(persistence.open_kb(config, kb_path), config)
     app = FastAPI(title="Arbiter", docs_url="/api/docs", openapi_url="/api/openapi.json")
     durable = config.db_path is not None
+
+    # --- security gate ------------------------------------------------------
+    # One HTTP middleware does both rate limiting and authentication so the
+    # policy lives in a single place. Rate limiting is keyed by API key when a
+    # caller presents one, else by client address. Auth, when enabled, protects
+    # the compute/verify endpoints; health, metrics, the KB view and the static
+    # UI stay open so liveness probes and the demo work without a key.
+    auth_store = auth.AuthStore(config.resolved_auth_db_path()) if config.require_auth else None
+    limiter = auth.RateLimiter(config.rate_limit_rpm)
+    _PROTECTED = {"/api/ask", "/api/verify"}
+
+    @app.middleware("http")
+    async def _gate(request: Request, call_next):
+        token = auth.bearer_token(request.headers)
+        rl_key = token or (request.client.host if request.client else "anon")
+        if not limiter.allow(rl_key):
+            return JSONResponse(
+                status_code=429,
+                headers={"Retry-After": "1"},
+                content={"error": {"code": "RateLimited", "message": "too many requests"}},
+            )
+        protected = config.require_auth and request.url.path in _PROTECTED
+        if protected and (auth_store is None or auth_store.verify(token) is None):
+            return JSONResponse(
+                status_code=401,
+                headers={"WWW-Authenticate": "Bearer"},
+                content={"error": {"code": "Unauthorized", "message": "valid API key required"}},
+            )
+        return await call_next(request)
     log.info("loaded %d claims from %s (durable=%s)", len(base.kb.claims), kb_path, durable)
 
     @app.exception_handler(ArbiterError)

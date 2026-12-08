@@ -18,8 +18,17 @@ from __future__ import annotations
 
 from .claims import extract
 from .models import (
-    CONFLICT, CURRENT, NO_DATA, PENDING, PENDING_ONLY, RESOLVED, SUPERSEDED,
-    AttributeResolution, Doc, Position, ValueCluster,
+    CONFLICT,
+    CURRENT,
+    NO_DATA,
+    PENDING,
+    PENDING_ONLY,
+    RESOLVED,
+    SUPERSEDED,
+    AttributeResolution,
+    Doc,
+    Position,
+    ValueCluster,
 )
 
 _LIFECYCLE_RANK = {CURRENT: 0, PENDING: 1, SUPERSEDED: 2}
@@ -27,7 +36,6 @@ _LIFECYCLE_RANK = {CURRENT: 0, PENDING: 1, SUPERSEDED: 2}
 
 def resolve_attribute(attribute: str, docs: list[Doc],
                       lifecycle_map: dict[str, str]) -> AttributeResolution:
-    doc_by_id = {d.doc_id: d for d in docs}
     clusters: dict[tuple, ValueCluster] = {}
     claims_per_doc: dict[str, set[tuple]] = {}
 

@@ -19,7 +19,7 @@ Two things here are more than a toy:
 from __future__ import annotations
 
 import re
-from typing import Callable
+from collections.abc import Callable
 
 from . import normalize
 from .models import Claim, Doc
