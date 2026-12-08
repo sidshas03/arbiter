@@ -57,10 +57,13 @@ def simulate(kb: KnowledgeBase, edits: list[Edit], queries: list[QuerySpec]):
     hypo = _clone(kb)
     for e in edits:
         if e.kind == "remove":
+            assert e.claim_id is not None
             hypo.claims.pop(e.claim_id, None)
         elif e.kind == "add":
+            assert e.claim is not None
             hypo.claims[e.claim.claim_id] = e.claim
         elif e.kind == "replace":
+            assert e.claim_id is not None and e.claim is not None
             hypo.claims.pop(e.claim_id, None)
             hypo.claims[e.claim.claim_id] = e.claim
         else:

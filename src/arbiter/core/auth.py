@@ -18,6 +18,7 @@ import secrets
 import sqlite3
 import threading
 import time
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -118,7 +119,7 @@ class RateLimiter:
             return False
 
 
-def bearer_token(headers) -> str | None:
+def bearer_token(headers: Mapping[str, str]) -> str | None:
     """Pull a token from 'Authorization: Bearer <t>' or 'X-API-Key: <t>'."""
     auth = headers.get("authorization")
     if auth and auth.lower().startswith("bearer "):

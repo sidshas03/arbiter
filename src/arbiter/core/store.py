@@ -32,7 +32,7 @@ from .ir import Claim
 from .ontology import Ontology
 
 if TYPE_CHECKING:
-    from .persistence import ClaimJournal
+    from .persistence import StorageBackend
 
 
 class KnowledgeBase:
@@ -41,9 +41,9 @@ class KnowledgeBase:
         self.authority = authority or AuthorityGraph()
         self.ontology = ontology or Ontology()
         self._lock = threading.RLock()
-        self._journal: ClaimJournal | None = None
+        self._journal: StorageBackend | None = None
 
-    def bind(self, journal: ClaimJournal) -> None:
+    def bind(self, journal: StorageBackend) -> None:
         """Attach a durable journal; subsequent add/correct write through to it.
 
         Binding does not replay existing rows -- hydrate a fresh KB from a

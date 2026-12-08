@@ -19,11 +19,12 @@ from __future__ import annotations
 
 import threading
 from dataclasses import dataclass, field
+from typing import cast
 
 import z3
 
 from . import metrics
-from .ir import Claim, Op
+from .ir import Categorical, Claim, Op, Quantity
 
 _NUMERIC_DIMS = {"duration", "rate", "money", "count"}
 
@@ -36,6 +37,14 @@ _NUMERIC_DIMS = {"duration", "rate", "money", "count"}
 # core, run multiple worker processes -- each gets its own interpreter and Z3
 # context (see docs/DEPLOY.md), which is how CPU-bound Python scales anyway.
 _SOLVER_LOCK = threading.Lock()
+
+
+def _base(c: Claim) -> float:
+    return cast(Quantity, c.value).base
+
+
+def _sym(c: Claim) -> str:
+    return cast(Categorical, c.value).symbol
 
 
 @dataclass
@@ -56,7 +65,7 @@ class ConsistencyResult:
 
 
 def _numeric_expr(v, c: Claim):
-    b = c.value.base
+    b = _base(c)
     return {
         Op.LE: v <= b, Op.GE: v >= b, Op.LT: v < b,
         Op.GT: v > b, Op.EQ: v == b, Op.NE: v != b,
@@ -96,8 +105,8 @@ def _check_numeric(claims: list[Claim], dimension: str, timeout_ms: int) -> Cons
         return ConsistencyResult(False, dimension, conflicting=core_ids)
 
     # consistent: derive the binding interval from the claims themselves
-    uppers = [(c.value.base, c, c.op in (Op.LT,)) for c in claims if c.op in (Op.LE, Op.LT, Op.EQ)]
-    lowers = [(c.value.base, c, c.op in (Op.GT,)) for c in claims if c.op in (Op.GE, Op.GT, Op.EQ)]
+    uppers = [(_base(c), c, c.op in (Op.LT,)) for c in claims if c.op in (Op.LE, Op.LT, Op.EQ)]
+    lowers = [(_base(c), c, c.op in (Op.GT,)) for c in claims if c.op in (Op.GE, Op.GT, Op.EQ)]
 
     res = ConsistencyResult(True, dimension)
     if uppers:
@@ -114,7 +123,7 @@ def _check_numeric(claims: list[Claim], dimension: str, timeout_ms: int) -> Cons
 
 
 def _check_categorical(claims: list[Claim], timeout_ms: int) -> ConsistencyResult:
-    symbols = sorted({c.value.symbol for c in claims})
+    symbols = sorted({_sym(c) for c in claims})
     code = {sym: i for i, sym in enumerate(symbols)}
     v = z3.Int("v")
     s = _new_solver(timeout_ms)
@@ -123,7 +132,7 @@ def _check_categorical(claims: list[Claim], timeout_ms: int) -> ConsistencyResul
     for c in claims:
         lit = z3.Bool(f"sel_{c.claim_id}")
         track[lit] = c.claim_id
-        expr = v == code[c.value.symbol] if c.op == Op.EQ else v != code[c.value.symbol]
+        expr = v == code[_sym(c)] if c.op == Op.EQ else v != code[_sym(c)]
         s.assert_and_track(expr, lit)
 
     status = s.check()
@@ -136,7 +145,7 @@ def _check_categorical(claims: list[Claim], timeout_ms: int) -> ConsistencyResul
     model_val = s.model().eval(v).as_long()
     pinned = symbols[model_val]
     # pin only if a single symbol survives (every EQ agrees / NE excludes the rest)
-    eqs = {c.value.symbol for c in claims if c.op == Op.EQ}
+    eqs = {_sym(c) for c in claims if c.op == Op.EQ}
     res = ConsistencyResult(True, "category")
     if len(eqs) == 1:
         res.pinned_symbol = next(iter(eqs))

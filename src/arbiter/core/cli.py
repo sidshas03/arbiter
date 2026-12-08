@@ -323,7 +323,7 @@ def main(argv: list[str] | None = None) -> int:
     s.set_defaults(func=_cmd_simulate)
 
     args = ap.parse_args(argv)
-    return args.func(args)
+    return int(args.func(args))
 
 
 if __name__ == "__main__":

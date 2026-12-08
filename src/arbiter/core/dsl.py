@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
+from typing import cast
 
 from lark import Lark, Transformer, v_args
 
@@ -205,4 +206,5 @@ _PARSER = Lark(_GRAMMAR, parser="lalr", transformer=_ToIR())
 
 
 def parse(text: str) -> Program:
-    return _PARSER.parse(text)
+    # the LALR transformer returns a Program; Lark's static type is Tree
+    return cast(Program, _PARSER.parse(text))

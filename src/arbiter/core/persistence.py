@@ -214,7 +214,7 @@ class ClaimJournal:
     def is_empty(self) -> bool:
         with self._lock:
             n = self._conn.execute("SELECT COUNT(*) AS n FROM claims").fetchone()["n"]
-        return n == 0
+        return int(n) == 0
 
     def seed(self, kb: KnowledgeBase) -> None:
         """Persist a whole in-memory KB into a fresh journal (one transaction)."""

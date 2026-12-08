@@ -155,8 +155,10 @@ def _with_edits(kb: KnowledgeBase, models: list[EditModel]) -> KnowledgeBase:
     clone.claims = dict(kb.claims)
     for e in _to_edits(models):
         if e.kind == "remove":
+            assert e.claim_id is not None
             clone.claims.pop(e.claim_id, None)
         else:  # add | replace
+            assert e.claim_id is not None and e.claim is not None
             clone.claims.pop(e.claim_id, None)
             clone.claims[e.claim.claim_id] = e.claim
     return clone
@@ -177,7 +179,11 @@ def create_app(kb_path: str | Path = _DEFAULT_KB, config: Config | None = None) 
     # caller presents one, else by client address. Auth, when enabled, protects
     # the compute/verify endpoints; health, metrics, the KB view and the static
     # UI stay open so liveness probes and the demo work without a key.
-    auth_store = auth.AuthStore(config.resolved_auth_db_path()) if config.require_auth else None
+    auth_store = None
+    if config.require_auth:
+        _auth_path = config.resolved_auth_db_path()
+        assert _auth_path is not None  # guaranteed by Config.validate()
+        auth_store = auth.AuthStore(_auth_path)
     limiter = auth.RateLimiter(config.rate_limit_rpm)
     _PROTECTED = {"/api/ask", "/api/verify"}
 

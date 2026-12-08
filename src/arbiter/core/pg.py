@@ -166,7 +166,7 @@ class PostgresJournal:
     def is_empty(self) -> bool:
         with self._lock:
             row = self._conn.execute("SELECT COUNT(*) AS n FROM claims").fetchone()
-        return row["n"] == 0
+        return int(row["n"]) == 0
 
     def seed(self, kb: KnowledgeBase) -> None:
         import json
